@@ -662,7 +662,7 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
 
 /* ---------------- responsive ---------------- */
 @media (max-width: 760px) {
-  .hero { left: 16px; right: auto; top: 50px; width: auto; max-width: 72vw; text-align: left; padding: 0; }
+  .hero { left: 16px; right: auto; top: calc(14px + env(safe-area-inset-top, 0px)); width: auto; max-width: 72vw; text-align: left; padding: 0; }
   .hero-script { font-size: clamp(32px, 9.6vw, 44px); margin: 0 0 6px -2px; }
   .music-cue { margin: 6px 0 0 1px; padding: 4px 10px 4px 8px; font-size: 10px; letter-spacing: .08em; }
   .gate { padding: 16px; }
