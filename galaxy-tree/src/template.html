@@ -13,6 +13,7 @@
   <canvas id="gl" aria-hidden="true"></canvas>
   <canvas id="introFx" aria-hidden="true"></canvas>
   <canvas id="fx" aria-hidden="true"></canvas>
+  <canvas id="playFx" aria-hidden="true"></canvas>
   <div class="vignette" aria-hidden="true"></div>
 
   <!-- greeting card gate: the recipient sees this first; tapping the card opens it and starts the scene -->
@@ -35,6 +36,12 @@
   </header>
 
   <nav class="tools" id="tools" aria-label="工具">
+    <button class="tool tool-fun" id="btnRehang" type="button" aria-label="重新挂满奶蛙挂坠" title="点击树上吊线摇落奶蛙，点此重新挂满" hidden>
+      <span class="fun-ico" aria-hidden="true">🐸</span><span class="tool-label" id="rehangLabel">奶蛙 0/12</span>
+    </button>
+    <button class="tool tool-fun" id="btnCrash" type="button" aria-label="鹿车绕树撞屏" title="让奶蛙圣诞老人骑鹿车绕树撞破屏幕" hidden>
+      <span class="fun-ico" aria-hidden="true">🛷</span><span class="tool-label">撞屏彩蛋</span>
+    </button>
     <button class="tool" id="btnSound" type="button" aria-label="声音开关" title="声音开关">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path class="slash" d="M4 4l16 16"/></svg><span class="tool-label" id="soundLabel">音乐</span>
     </button>
@@ -120,6 +127,7 @@
 </aside>
 
 <script type="application/json" id="gift-data">/*__DATA__*/</script>
+<script>window.StarryNaiwaAssets = /*__NAIWA__*/;</script>
 <script>/*__THREE__*/</script>
 <script>/*__SPRITES__*/</script>
 <script>/*__SANTA__*/</script>

@@ -888,9 +888,241 @@
   }
 
   /* ============================================================
-   *  REALISTIC VICTORIAN LACQUERED SLEIGH + SEATED SANTA
+   *  UPLOADED NAIWA-SANTA ARTICULATED SPRITE RIG
+   *  Preloads segmented WebP limbs from window.StarryNaiwaAssets.parts
+   * ============================================================ */
+  const NAIWA = { imgs: {}, loaded: false, readyCbs: [] };
+  function onNaiwaReady(cb) { if (NAIWA.loaded) cb(); else NAIWA.readyCbs.push(cb); }
+  (function preloadNaiwa() {
+    const assets = window.StarryNaiwaAssets && window.StarryNaiwaAssets.parts;
+    if (!assets) return;
+    const keys = Object.keys(assets);
+    let left = keys.length;
+    keys.forEach(k => {
+      const im = new Image();
+      im.onload = im.onerror = () => {
+        NAIWA.imgs[k] = im;
+        if (--left <= 0) {
+          NAIWA.loaded = true;
+          sleighCacheFull = null;
+          NAIWA.readyCbs.forEach(fn => { try { fn(); } catch (e) {} });
+          NAIWA.readyCbs.length = 0;
+        }
+      };
+      im.src = assets[k];
+    });
+  })();
+
+  /* Exact pivot-mapped geometry from 687x1024 upload (SC = 0.55) */
+  const NSC = 0.55;
+  const NPART = {
+    body:     { ox: 130 * NSC, oy: 178 * NSC },
+    sack_arm: { ox: 24 * NSC,  oy: 440 * NSC, px: 222 * NSC, py: 558 * NSC },
+    arm_r:    { ox: 532 * NSC, oy: 500 * NSC, px: 548 * NSC, py: 552 * NSC },
+    foot_l:   { ox: 196 * NSC, oy: 760 * NSC, px: 278 * NSC, py: 774 * NSC },
+    foot_r:   { ox: 404 * NSC, oy: 754 * NSC, px: 466 * NSC, py: 768 * NSC },
+    pompom:   { ox: 64 * NSC,  oy: 334 * NSC, px: 144 * NSC, py: 354 * NSC }
+  };
+
+  /* Draw live articulated Naiwa-Santa (480x560) with independent stepping feet, swinging arms,
+     bouncing gift sack, jiggling hat pompom, squash-and-stretch body & animated blinking eyes! */
+  function drawSantaActorFrame(ctx, opts) {
+    opts = opts || {};
+    const W = 480, H = 560;
+    const mode = opts.mode || 'idle'; // 'walk' | 'carry' | 'idle' | 'jump'
+    const phase = opts.phase || 0;
+    const time = opts.time || 0;
+    const facing = opts.facing || -1; // -1 = default (facing left/front), +1 = flipped facing right
+    const jumpT = clamp(opts.jumpT || 0, 0, 1);
+    const happy = jumpT > 0.05 || !!opts.happy;
+    const imgs = NAIWA.imgs;
+
+    ctx.clearRect(0, 0, W, H);
+    if (!imgs.santa_body || !imgs.santa_body.complete || !imgs.santa_body.naturalWidth) {
+      // Fallback before image decode completes
+      ctx.drawImage(makeLegacySantaCanvas(mode === 'carry'), 10, 0, 460, 560);
+      return;
+    }
+
+    const isMoving = mode === 'walk' || mode === 'carry';
+    const stride = isMoving ? Math.sin(phase) : 0;
+    const strideC = isMoving ? Math.cos(phase) : 0;
+    const jumpArc = Math.sin(jumpT * Math.PI);
+    const stepBounce = isMoving ? Math.abs(Math.sin(phase)) * 16 : Math.sin(time * 2.6) * 4;
+    const bodyLift = stepBounce + jumpArc * 42;
+
+    // 3D-like squash & stretch + bouncy waddle tilt
+    const sqY = 1 + (isMoving ? (Math.abs(stride) - 0.5) * 0.07 : Math.sin(time * 2.6) * 0.022) + (jumpArc * 0.12 - (jumpT > 0.8 ? (1 - jumpT) * 0.42 : 0));
+    const sqX = 1 / Math.sqrt(Math.max(0.85, sqY));
+    const waddle = isMoving ? stride * 0.095 : (happy ? Math.sin(time * 14) * 0.08 : Math.sin(time * 1.9) * 0.025);
+
+    // 1. Dynamic ground contact shadow (shrinks & softens as Naiwa steps/jumps!)
+    const shScale = clamp(1 - bodyLift / 150, 0.48, 1.08);
+    ctx.save();
+    ctx.fillStyle = `rgba(0,0,0,${(0.42 * shScale).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.ellipse(W * 0.5, 514, 132 * shScale, 19 * shScale, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    // Anchor character around feet baseline in 480x560 canvas (leaves headroom even at peak jump!)
+    const drawScale = 1.12;
+    const refCx = 350 * NSC, refFootY = 826 * NSC;
+
+    ctx.save();
+    ctx.translate(W * 0.5, 508 - bodyLift);
+    if (facing > 0) ctx.scale(-1, 1);
+    ctx.scale(drawScale * sqX, drawScale * sqY);
+    ctx.rotate(waddle);
+    ctx.translate(-refCx, -refFootY);
+
+    // Helper to draw a limb rotated around its exact anatomical pivot
+    const drawPart = (img, meta, dx, dy, rot, sx, sy) => {
+      if (!img || !img.naturalWidth) return;
+      ctx.save();
+      ctx.translate(meta.px + (dx || 0), meta.py + (dy || 0));
+      if (rot) ctx.rotate(rot);
+      if (sx || sy) ctx.scale(sx || 1, sy || 1);
+      ctx.drawImage(img, meta.ox - meta.px, meta.oy - meta.py);
+      ctx.restore();
+    };
+
+    // ---- 2. INDEPENDENT STEPPING FEET (drawn behind torso hem so legs genuinely walk!) ----
+    const lLift = isMoving ? Math.max(0, stride) * 26 : (jumpArc * 20);
+    const rLift = isMoving ? Math.max(0, -stride) * 26 : (jumpArc * 16);
+    const lShiftX = isMoving ? -stride * 22 : (jumpArc * -10);
+    const rShiftX = isMoving ? stride * 22 : (jumpArc * 10);
+    const lRot = isMoving ? stride * 0.34 : (jumpArc * 0.38);
+    const rRot = isMoving ? -stride * 0.34 : (-jumpArc * 0.38);
+
+    // Back foot first, front foot second for 3D depth
+    if (stride >= 0) {
+      drawPart(imgs.santa_foot_r, NPART.foot_r, rShiftX, -rLift, rRot);
+      drawPart(imgs.santa_foot_l, NPART.foot_l, lShiftX, -lLift, lRot);
+    } else {
+      drawPart(imgs.santa_foot_l, NPART.foot_l, lShiftX, -lLift, lRot);
+      drawPart(imgs.santa_foot_r, NPART.foot_r, rShiftX, -rLift, rRot);
+    }
+
+    // ---- 3. LEFT ARM + RED GIFT SACK (swings & bounces independently at left shoulder!) ----
+    const sackRot = mode === 'carry' ? (-0.18 + stride * 0.14)
+      : (isMoving ? (-stride * 0.24) : (happy ? -0.28 + Math.sin(time * 12) * 0.18 : Math.sin(time * 2.2) * 0.05));
+    const sackDy = isMoving ? -Math.abs(strideC) * 8 : -jumpArc * 12;
+    drawPart(imgs.santa_sack_arm, NPART.sack_arm, mode === 'carry' ? 10 : 0, sackDy, sackRot);
+
+    // ---- 4. MAIN PLUSH NAIWA BODY + HEAD + HAT ----
+    ctx.drawImage(imgs.santa_body, NPART.body.ox, NPART.body.oy);
+
+    // ---- 5. ANIMATED EYE BLINKS & HAPPY SPARKLE CHEEKS (over exact 3D eye coordinates!) ----
+    const blinkCycle = time % 3.8;
+    const isBlink = !happy && blinkCycle > 3.64;
+    if (happy || isBlink) {
+      const eyes = [[292 * NSC, 412 * NSC], [468 * NSC, 405 * NSC]];
+      ctx.save();
+      for (const [ex, ey] of eyes) {
+        // Soft warm yellow eyelid matching Naiwa's plush skin
+        const eg = ctx.createRadialGradient(ex, ey - 4, 2, ex, ey, 26);
+        eg.addColorStop(0, '#FFD44B'); eg.addColorStop(0.75, '#F2B926'); eg.addColorStop(1, '#DF9F18');
+        ctx.fillStyle = eg;
+        ctx.beginPath(); ctx.ellipse(ex, ey, 24.5, 25.5, 0, 0, TAU); ctx.fill();
+        ctx.strokeStyle = '#6B3D08'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+        ctx.beginPath();
+        if (happy) {
+          // Cute joyful ^ ^ curved laughing eyes!
+          ctx.moveTo(ex - 14, ey + 5); ctx.quadraticCurveTo(ex, ey - 12, ex + 14, ey + 5);
+        } else {
+          // Gentle blink
+          ctx.moveTo(ex - 14, ey + 2); ctx.quadraticCurveTo(ex, ey + 8, ex + 14, ey + 2);
+        }
+        ctx.stroke();
+      }
+      if (happy) {
+        // Cute rosy excited cheeks
+        for (const [cx0, cy0] of [[250 * NSC, 456 * NSC], [505 * NSC, 446 * NSC]]) {
+          const ch = ctx.createRadialGradient(cx0, cy0, 1, cx0, cy0, 20);
+          ch.addColorStop(0, 'rgba(255,105,95,.55)'); ch.addColorStop(1, 'rgba(255,105,95,0)');
+          ctx.fillStyle = ch; ctx.beginPath(); ctx.arc(cx0, cy0, 20, 0, TAU); ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    // ---- 6. FLUFFY HAT POMPOM (secondary delayed spring swing!) ----
+    const pomRot = isMoving ? Math.sin(phase - 0.85) * 0.42 : (happy ? Math.sin(time * 15) * 0.55 : Math.sin(time * 2.4 - 0.6) * 0.12);
+    const pomDy = isMoving ? Math.cos(phase - 0.85) * 6 : -jumpArc * 10;
+    drawPart(imgs.santa_pompom, NPART.pompom, 0, pomDy, pomRot);
+
+    // ---- 7. CARRYING 3D GIFT BOX + INDEPENDENT ARTICULATED RIGHT ARM ----
+    if (mode === 'carry') {
+      // Draw a cute 3D gift box held snugly right in front of Naiwa's tummy, bobbing with steps!
+      const gBox = makeGiftBoxCanvas(0);
+      ctx.save();
+      ctx.translate(310 * NSC, 608 * NSC + Math.sin(phase * 2) * 5);
+      ctx.rotate(stride * 0.08);
+      ctx.drawImage(gBox, -68, -64, 136, 128);
+      ctx.restore();
+      // Right arm reaches forward hugging the gift box!
+      drawPart(imgs.santa_arm_r, NPART.arm_r, -16, -6, 0.58 + stride * 0.14);
+    } else if (mode === 'idle' || happy) {
+      // Right arm lifts high and waves cheerfully back and forth!
+      const waveAngle = happy ? (-1.95 + Math.sin(time * 16) * 0.42) : (-1.42 + Math.sin(time * 6.8) * 0.34);
+      drawPart(imgs.santa_arm_r, NPART.arm_r, -6, -12, waveAngle);
+    } else {
+      // Natural brisk walking arm swing opposite to right foot!
+      const walkSwing = -stride * 0.46;
+      drawPart(imgs.santa_arm_r, NPART.arm_r, 0, -Math.max(0, -stride) * 6, walkSwing);
+    }
+
+    ctx.restore();
+  }
+
+  /* ============================================================
+   *  REALISTIC VICTORIAN LACQUERED SLEIGH + SEATED NAIWA-SANTA
    * ============================================================ */
   function roundRectFill(ctx, x, y, w, h, r) { rr(ctx, x, y, w, h, r || 3); ctx.fill(); }
+
+  /* Draw live animated Naiwa-Santa sitting inside the sleigh cabin holding the reins! */
+  function drawSeatedNaiwa(ctx, gaitPhase, runBlend) {
+    const imgs = NAIWA.imgs;
+    const bounce = Math.sin(gaitPhase * 2.0) * 6 * runBlend;
+    const lean = Math.sin(gaitPhase) * 0.055 * runBlend;
+
+    if (!imgs.santa_body || !imgs.santa_body.complete || !imgs.santa_body.naturalWidth) return;
+
+    ctx.save();
+    ctx.translate(1322, 336 + bounce);
+    ctx.rotate(lean);
+    const sc = 0.72;
+    ctx.scale(sc, sc);
+    ctx.translate(-350 * NSC, -650 * NSC);
+
+    // Main seated Naiwa-Santa torso + cute face + red hat
+    ctx.drawImage(imgs.santa_body, NPART.body.ox, NPART.body.oy);
+
+    // Animated flapping hat pompom streaming in the wind while galloping!
+    const pomRot = 0.25 * runBlend + Math.sin(gaitPhase * 2.0 - 0.8) * (0.28 * runBlend + 0.06);
+    ctx.save();
+    ctx.translate(NPART.pompom.px, NPART.pompom.py);
+    ctx.rotate(pomRot);
+    ctx.drawImage(imgs.santa_pompom, NPART.pompom.ox - NPART.pompom.px, NPART.pompom.oy - NPART.pompom.py);
+    ctx.restore();
+    ctx.restore();
+
+    // Articulated plush red sleeve & cute yellow Naiwa paw reaching forward holding the reins at (1182, 272)!
+    ctx.save();
+    drapedSleeve(ctx, [[1284, 276 + bounce], [1238, 294 + bounce * 0.8], [1200, 276 + bounce * 0.5]], [38, 32, 26], '#E6463A', '#BD2820', '#7D1511', 'rgba(46,8,7,.78)');
+    const FURT = ['#A69986', '#D5CBBB', '#F3EDE3', '#FFFFFF'];
+    fluff(ctx, [[1208, 262 + bounce * 0.5], [1202, 276 + bounce * 0.5], [1198, 290 + bounce * 0.5]], 8.5, 24, FURT);
+    // Cute chubby yellow Naiwa paw gripping the reins!
+    ctx.translate(1182, 272 + bounce * 0.4);
+    const pawG = ctx.createRadialGradient(-4, -5, 2, 0, 2, 20);
+    pawG.addColorStop(0, '#FFE46B'); pawG.addColorStop(0.55, '#F5BE28'); pawG.addColorStop(1, '#C98A0C');
+    ctx.fillStyle = pawG;
+    ctx.beginPath(); ctx.ellipse(-2, 1, 18, 15, -0.18, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-14, 7, 9, 6.5, 0.25, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(130,78,8,.48)'; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.restore();
+  }
 
   function drawSleighAndSanta(ctx, withSanta) {
     const rr2 = mulberry32(99);
@@ -1001,8 +1233,8 @@
     ctx.fillStyle = '#EBC170'; [[1242, 332], [1276, 332], [1310, 332]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, y, 3.8, 0, TAU); ctx.fill(); });
     ctx.restore();
 
-    // ---------- 6. Seated Santa (drawn BEFORE near sleigh side wall so he sits realistically INSIDE the sleigh!) ----------
-    if (withSanta !== false) {
+    // ---------- 6. Seated Santa (drawn live inside drawCaravanFrame so Naiwa-Santa bobs & pompom jiggles!) ----------
+    if (withSanta === 'legacy') {
       ctx.save();
       // Boot & trouser resting inside footwell
       ctx.fillStyle = '#4B110E'; rr(ctx, 1238, 344, 88, 44, 16); ctx.fill();
@@ -1208,25 +1440,26 @@
     ctx.restore();
   }
 
-  /* Cached sleigh offscreen layers (with & without seated Santa) for silky-smooth real-time animation */
-  let sleighCacheFull = null, sleighCacheEmpty = null;
-  function getSleighLayer(withSanta) {
-    if (withSanta !== false) {
-      if (!sleighCacheFull) {
-        sleighCacheFull = document.createElement('canvas'); sleighCacheFull.width = CW; sleighCacheFull.height = CH;
-        drawSleighAndSanta(sleighCacheFull.getContext('2d'), true);
-      }
-      return sleighCacheFull;
-    } else {
-      if (!sleighCacheEmpty) {
-        sleighCacheEmpty = document.createElement('canvas'); sleighCacheEmpty.width = CW; sleighCacheEmpty.height = CH;
-        drawSleighAndSanta(sleighCacheEmpty.getContext('2d'), false);
-      }
-      return sleighCacheEmpty;
-    }
+  /* Split sleigh into back cabin layer + front near-wall layer so live animated Naiwa-Santa sits realistically INSIDE! */
+  let sleighBackCache = null, sleighFrontCache = null, sleighCacheFull = null, sleighCacheEmpty = null;
+  function buildSleighLayers() {
+    if (sleighBackCache && sleighFrontCache) return;
+    // Empty sleigh full render cached once
+    sleighCacheEmpty = document.createElement('canvas'); sleighCacheEmpty.width = CW; sleighCacheEmpty.height = CH;
+    drawSleighAndSanta(sleighCacheEmpty.getContext('2d'), false);
+    sleighBackCache = sleighCacheEmpty;
+    // Near side panel clip overlay (so Naiwa-Santa sits cleanly INSIDE the sleigh wall!)
+    sleighFrontCache = document.createElement('canvas'); sleighFrontCache.width = CW; sleighFrontCache.height = CH;
+    const fc = sleighFrontCache.getContext('2d');
+    fc.save();
+    fc.beginPath();
+    fc.moveTo(1180, 304); fc.lineTo(1760, 270); fc.lineTo(1760, 540); fc.lineTo(1140, 540); fc.closePath();
+    fc.clip();
+    fc.drawImage(sleighCacheEmpty, 0, 0);
+    fc.restore();
   }
 
-  /* Draw one live frame of the animated reindeer caravan + physically attached harness + cached sleigh */
+  /* Draw one live frame of the animated reindeer caravan + physically attached harness + Naiwa-Santa in sleigh */
   function drawCaravanFrame(ctx, opts) {
     opts = opts || {};
     const withSanta = opts.withSanta !== false;
@@ -1234,7 +1467,6 @@
     const runBlend = opts.runBlend == null ? 1 : clamp(opts.runBlend, 0, 1);
 
     ctx.clearRect(0, 0, CW, CH);
-    // Subtle stardust accents
     sparkle(ctx, 948, 126, 8, '#FFE7B0', 0.65);
     sparkle(ctx, 1424, 92, 7, '#FFE7B0', 0.55);
     sparkle(ctx, 694, 86, 6, '#FFE7B0', 0.50);
@@ -1244,8 +1476,13 @@
     const aMid  = drawReindeer(ctx, 608, 322, 0.89, { seed: 2, gaitPhase: gait + 1.15, runBlend });
     const aLead = drawReindeer(ctx, 316, 308, 0.96, { lead: true, seed: 1, gaitPhase: gait, runBlend });
 
-    // Composite cached high-detail sleigh (+ seated Santa if aboard)
-    ctx.drawImage(getSleighLayer(withSanta), 0, 0);
+    // Composite Victorian sleigh with live bobbing Naiwa-Santa seated INSIDE the cabin!
+    buildSleighLayers();
+    ctx.drawImage(sleighBackCache, 0, 0);
+    if (withSanta) {
+      drawSeatedNaiwa(ctx, gait, runBlend);
+      ctx.drawImage(sleighFrontCache, 0, 0);
+    }
 
     // Draw live harness traces & driving reins strictly locked onto the reindeer's bridle & collar anchors!
     drawHarnessAndReins(ctx, [aRear, aMid, aLead], withSanta, gait, runBlend);
@@ -1567,7 +1804,7 @@
     ctx.restore();
   }
 
-  function makeSantaCanvas(carrying) {
+  function makeLegacySantaCanvas(carrying) {
     const W = 460, H = 640;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const ctx = c.getContext('2d');
@@ -1680,8 +1917,14 @@
     return c;
   }
 
+  function makeSantaCanvas(carrying) {
+    const c = document.createElement('canvas'); c.width = 480; c.height = 560;
+    drawSantaActorFrame(c.getContext('2d'), { mode: carrying ? 'carry' : 'idle', phase: 0.7, time: 0.6 });
+    return c;
+  }
+
   window.StarrySanta = {
-    makeCaravanCanvas, drawCaravanFrame, makeGiftBoxCanvas, makeSantaCanvas, BOX_THEMES, CARGO, ART,
-    _drawReindeer: drawReindeer, _rr: rr
+    makeCaravanCanvas, drawCaravanFrame, makeGiftBoxCanvas, makeSantaCanvas, drawSantaActorFrame, onNaiwaReady,
+    BOX_THEMES, CARGO, ART, _drawReindeer: drawReindeer, _rr: rr
   };
 })();

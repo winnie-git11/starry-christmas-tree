@@ -31,9 +31,34 @@ css = css.replace('/*__FONT_TITLE__*/', () => 'data:font/woff2;base64,' + b64('v
          .replace('/*__FONT_C5I__*/', () => 'data:font/woff2;base64,' + b64('vendor/cormorant-500i.woff2'));
 
 const json = JSON.stringify(DEFAULT_DATA).replace(/</g, '\\u003c');
+const naiwaParts = ['santa_body', 'santa_sack_arm', 'santa_arm_r', 'santa_foot_l', 'santa_foot_r', 'santa_pompom'];
+const naiwaHeadMeta = [
+  ['head_00', '灭霸奶蛙', '打个响指！圣诞快乐💥'],
+  ['head_01', '金刚狼奶蛙', '嗷呜~ 爪子抓不住树枝啦！'],
+  ['head_02', '死侍奶蛙', '别点啦！我要掉下去啦~'],
+  ['head_03', '雷神奶蛙', '雷神之锤来接住我⚡'],
+  ['head_04', '钢铁侠奶蛙', '贾维斯！启动降落伞！'],
+  ['head_05', '蜘蛛侠奶蛙', '蜘蛛感应失灵啦🕸️'],
+  ['head_06', '美队奶蛙', '盾牌当雪橇滑下去！'],
+  ['head_07', '浩克奶蛙', '浩克砸雪堆！咚！'],
+  ['head_08', '邪笑奶蛙', '嘿嘿嘿~ 抓不到我！'],
+  ['head_09', '暴躁奶蛙', '谁剪我绳子！！键盘警告⌨️'],
+  ['head_10', '倒水奶蛙', '咕嘟咕嘟~ 滑雪咯！'],
+  ['head_11', '睡着奶蛙', 'zzZ… 哎呀滚醒了！']
+];
+const NAIWA_ASSETS = { parts: {}, heads: [] };
+for (const name of naiwaParts) {
+  NAIWA_ASSETS.parts[name] = 'data:image/webp;base64,' + b64(`vendor/naiwa/${name}.webp`);
+}
+for (const [id, title, quote] of naiwaHeadMeta) {
+  NAIWA_ASSETS.heads.push({ id, title, quote, src: 'data:image/webp;base64,' + b64(`vendor/naiwa/${id}.webp`) });
+}
+const naiwaJson = JSON.stringify(NAIWA_ASSETS).replace(/</g, '\\u003c');
+
 const parts = {
   '/*__CSS__*/': css,
   '/*__DATA__*/': json,
+  '/*__NAIWA__*/': naiwaJson,
   '/*__THREE__*/': read('vendor/three.min.js'),
   '/*__SPRITES__*/': read('src/sprites.js'),
   '/*__SANTA__*/': read('src/santa.js'),

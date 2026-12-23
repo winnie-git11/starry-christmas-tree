@@ -61,6 +61,7 @@
   const el = {
     gate: $('#giftGate'), gateCard: $('#gateCard'), gateTo: $('#gateTo'), gateMsg: $('#gateMsg'), gateFrom: $('#gateFrom'),
     tools: $('#tools'), hint: $('#hint'), hintText: $('#hintText'),
+    btnRehang: $('#btnRehang'), rehangLabel: $('#rehangLabel'), btnCrash: $('#btnCrash'),
     btnSound: $('#btnSound'), soundLabel: $('#soundLabel'), btnWrite: $('#btnWrite'),
     giftTip: $('#giftTip'), toast: $('#toast'),
     modal: $('#giftModal'), modalBackdrop: $('#giftBackdrop'), gbox: $('#gbox'), gcard: $('#gcard'),
@@ -122,22 +123,23 @@
   // the entrance sparkles (ribbon & halo) live on their own overlay canvas without the long-exposure trail buffer,
   // so fast expanding sparkles never smear into streaks (fireworks keep their trail buffer on #fx)
   let introCv = document.getElementById('introFx'), introCtx = introCv ? introCv.getContext('2d') : null, introDpr = 1, introW = 1, introH = 1;
+  let playCv = document.getElementById('playFx'), playCtx = playCv ? playCv.getContext('2d') : null, playDpr = 1, playW = 1, playH = 1;
   let dist = 17.4, camBaseY = 4.55, camLookY = 3.78;
-  let camPar = { x: 0, y: 0 }, camParT = { x: 0, y: 0 }, lastPointer = -10;
+  let camPar = { x: 0, y: 0 }, camParT = { x: 0, y: 0 }, lastPointer = -10, camShake = 0;
   // entrance timeline (seconds since page open):
   // 0–2.9s playful title letters (+music) → 2.75s glowing gift box → 3.45s ribbon swirl → 4.8s halo ring → 5.25–8.05s tree grows out of the swirling disc → 7.95s star → 8.55s sleigh departs
   const T = { TITLE_END: 2.9, BOX: 2.75, RIB0: 3.45, RIBDUR: 1.35, RING0: 4.8, RINGDUR: 1.15, TREE0: 5.25, TREE_END: 8.05, STAR: 7.95, SLEIGH: 8.55 };
-  const sleigh = { state: 'wait', startAt: T.SLEIGH, t0: 0, dur: 3.0, scaleBase: 0.86, boxMul: 1.12, p0: null, p1: null, p2: null, emitAcc: 0, gaitPhase: 0.4, runBlend: 1, lastDraw: -1 };
-  // interactive gift box (placed under the tree centre by Santa) + Santa actor
+  const sleigh = { state: 'wait', startAt: T.SLEIGH, t0: 0, dur: 3.0, scaleBase: 0.86, boxMul: 1.12, p0: null, p1: null, p2: null, emitAcc: 0, gaitPhase: 0.4, runBlend: 1, lastDraw: -1, pranceT: 0 };
+  // interactive gift box (placed under the tree centre by Santa) + articulated Naiwa-Santa actor
   let placedBox = null, placedBoxTex = [], placedBoxBase = { x: 0, y: 0, z: 0 };
   const placedScreen = { x: 0, y: 0, r: 0, full: 0, vis: false };
   const boxState = { present: false, vis: 0, visT: 0, hover: 0, theme: 0, landedAt: 0 };
-  let santaActor = null, santaTexCarry = null, santaTexIdle = null;
+  let santaActor = null, santaCanvas = null, santaCtx = null, santaTex = null;
   let caravanCanvas = null, caravanCtx = null, caravanTex = null, caravanHasSanta = true;
-  const santa = { startAt: Infinity, t0: 0, active: false, placed: false, texCarry: true, walking: 0.55, walkDur: 2.05, asideDur: 0.5 };
-  // finale after the gift is accepted: Santa walks back to the sleigh, boards, and the reindeer pull it away across the front of the tree
-  const finale = { state: 'none', t0: 0, backDur: 1.55, awayDur: 4.3, p0: null, p1: null, p2: null };
-  let hoverBox = false;
+  const santa = { startAt: Infinity, t0: 0, active: false, placed: false, walking: 0.55, walkDur: 2.05, asideDur: 0.5, stepPhase: 0, jumpT: 0, lastDraw: -1, mode: 'carry', facing: -1 };
+  // finale after the gift is accepted: Santa walks back -> sleigh orbits tree 360° -> charges screen center -> glass shatter!
+  const finale = { state: 'none', t0: 0, backDur: 1.55, orbitDur: 4.2, chargeDur: 1.12, p0: null, startAng: 0, whooshPlayed: false };
+  let hoverBox = false, hoverPlay = false;
   const layout = {
     port: false,
     sleighPark: { fx: 0.795, fy: 0.685, z: 1.8 }, sleighStart: { fx: 1.0, fy: 0.94, z: 1.2 }, sleighCtrl: { fx: 0.92, fy: 0.80, z: 1.55 },
@@ -700,11 +702,17 @@
     placedBoxTex = BOX_MODAL.map((_, i) => { const t = new THREE.CanvasTexture(SANTA.makeGiftBoxCanvas(i)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso2; return t; });
     placedBox = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 1.14 * 240 / 256), new THREE.MeshBasicMaterial({ map: placedBoxTex[0], transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
     placedBox.renderOrder = 36; placedBox.frustumCulled = false; placedBox.visible = false; scene.add(placedBox);
-    // Santa actor (steps down from the sleigh, carries the gift box to the tree, stands beside it)
-    santaTexCarry = new THREE.CanvasTexture(SANTA.makeSantaCanvas(true)); santaTexCarry.colorSpace = THREE.SRGBColorSpace;
-    santaTexIdle = new THREE.CanvasTexture(SANTA.makeSantaCanvas(false)); santaTexIdle.colorSpace = THREE.SRGBColorSpace;
-    santaActor = new THREE.Mesh(new THREE.PlaneGeometry(1, 620 / 460), new THREE.MeshBasicMaterial({ map: santaTexCarry, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+    // Live articulated Naiwa-Santa actor (independent stepping feet, swinging arms, jiggling pompom, blinking eyes!)
+    santaCanvas = document.createElement('canvas'); santaCanvas.width = 480; santaCanvas.height = 560;
+    santaCtx = santaCanvas.getContext('2d');
+    SANTA.drawSantaActorFrame(santaCtx, { mode: 'carry', phase: 0, time: 0, facing: -1 });
+    santaTex = new THREE.CanvasTexture(santaCanvas); santaTex.colorSpace = THREE.SRGBColorSpace; santaTex.anisotropy = maxAniso2;
+    santaActor = new THREE.Mesh(new THREE.PlaneGeometry(1, 560 / 480), new THREE.MeshBasicMaterial({ map: santaTex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
     santaActor.renderOrder = 37; santaActor.frustumCulled = false; santaActor.visible = false; scene.add(santaActor);
+    if (SANTA.onNaiwaReady) SANTA.onNaiwaReady(() => {
+      if (caravanCtx && caravanTex) { SANTA.drawCaravanFrame(caravanCtx, { withSanta: caravanHasSanta, gaitPhase: sleigh.gaitPhase, runBlend: sleigh.runBlend }); caravanTex.needsUpdate = true; }
+      if (santaCtx && santaTex) { SANTA.drawSantaActorFrame(santaCtx, { mode: santa.mode, phase: santa.stepPhase, time: elapsed, facing: santa.facing, jumpT: santa.jumpT }); santaTex.needsUpdate = true; }
+    });
     // the glowing gift box that opens the entrance (before the ribbon swirl & the tree)
     introBoxTex = new THREE.CanvasTexture(SANTA.makeGiftBoxCanvas(0)); introBoxTex.colorSpace = THREE.SRGBColorSpace; introBoxTex.anisotropy = maxAniso2;
     introBox = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 1.56 * 240 / 256), new THREE.MeshBasicMaterial({ map: introBoxTex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
@@ -747,6 +755,7 @@
     if (snowMat) snowMat.uniforms.uPxPerWorld.value = pxPerWorld;
     if (fx) { fx.resize(w, h, dpr); fx.density = state.tier === 'high' ? 1 : state.tier === 'mid' ? 0.78 : 0.55; }
     if (introCv && fx) { introDpr = fx.dpr; introW = w; introH = h; introCv.width = Math.max(2, Math.round(w * introDpr)); introCv.height = Math.max(2, Math.round(h * introDpr)); }
+    if (playCv && fx) { playDpr = fx.dpr; playW = w; playH = h; playCv.width = Math.max(2, Math.round(w * playDpr)); playCv.height = Math.max(2, Math.round(h * playDpr)); }
 
     // ---- stage layout: sleigh rests at the bottom-right of the tree, box sits under the tree centre ----
     layout.port = port;
@@ -779,7 +788,7 @@
       placedBoxBase = worldFromScreen(layout.box.fx, layout.box.fy, layout.box.z);
       placedBox.position.copy(placedBoxBase);
     }
-    if (santaActor) { const hh = layout.santaStart.h; santaActor.geometry.dispose(); santaActor.geometry = new THREE.PlaneGeometry(hh * 460 / 620, hh); }
+    if (santaActor) { const hh = layout.santaStart.h * 1.12; santaActor.geometry.dispose(); santaActor.geometry = new THREE.PlaneGeometry(hh * 480 / 560, hh); }
     introBase = worldFromScreen(0.5, 0.505, 1.35);
     if (introBox) introBox.position.copy(introBase);
     if (introGlow) introGlow.position.copy(introBase);
@@ -814,33 +823,89 @@
     if (!santaActor || finale.state !== 'none' || !santa.active) return;
     finale.state = 'santaBack'; finale.t0 = elapsed;
   }
+  function setSleighRenderOrder(behindTree) {
+    if (!caravanMesh) return;
+    const base = behindTree ? 1 : 30;
+    caravanMesh.renderOrder = base;
+    for (let i = 0; i < giftMeshes.length; i++) giftMeshes[i].renderOrder = base + 1 + i;
+  }
   function startSleighAway() {
-    // Santa has boarded: the reindeer pull the sleigh across the front of the tree until it leaves the screen
-    finale.state = 'sleighAway'; finale.t0 = elapsed;
+    // Santa has boarded: reindeer gallop a full 360° orbit around the tree, then charge straight into the center of the screen!
+    finale.state = 'sleighOrbit'; finale.t0 = elapsed; finale.whooshPlayed = false;
     finale.p0 = sleighGroup.position.clone();
-    finale.p1 = worldFromScreen(layout.sleighAwayCtrl.fx, layout.sleighAwayCtrl.fy, layout.sleighAwayCtrl.z);
-    finale.p2 = worldFromScreen(layout.sleighAwayEnd.fx, layout.sleighAwayEnd.fy, layout.sleighAwayEnd.z);
+    finale.startAng = Math.atan2(finale.p0.z, finale.p0.x);
     sleigh.state = 'gone';
+    sleighGroup.visible = true;
+    setCaravanSanta(true);
     if (audio.ctx) audio.sfxSleigh();
+    spawnBubble(window.innerWidth * 0.72, window.innerHeight * 0.62, '抓稳咯！绕圣诞树起飞~ 🛷✨', 2.4);
+  }
+  function triggerSleighCrash() {
+    // On-demand replay of the epic orbit-tree -> charge-screen -> glass-shatter finale!
+    if (!sleighGroup || finale.state === 'sleighOrbit' || finale.state === 'sleighCharge') return;
+    if (state.modalOpen) closeGift();
+    if (santa.active) { santa.active = false; if (santaActor) santaActor.visible = false; }
+    setCaravanSanta(true);
+    sleighGroup.visible = true;
+    sleighGroup.position.copy(sleigh.p2 || worldFromScreen(layout.sleighPark.fx, layout.sleighPark.fy, layout.sleighPark.z));
+    sleigh.runBlend = 0.6;
+    startSleighAway();
   }
   function updateSleigh(dt) {
     if (!sleighGroup || !sleigh.p2) return;
-    let op = 0, sc = sleigh.scaleBase, rz = 0, flying = false;
-    if (finale.state === 'sleighAway') {
-      const k = clamp((elapsed - finale.t0) / finale.awayDur, 0, 1);
-      const ke = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-      bez(finale.p0, finale.p1, finale.p2, ke, _sp);
-      _sp.y += Math.sin(elapsed * 8.2) * 0.055 * (1 - ke * 0.35) + Math.sin(k * Math.PI) * 0.16;
-      sleighGroup.position.copy(_sp);
-      sc = sleigh.scaleBase * (1 + 0.13 * Math.sin(k * Math.PI));
+    let op = 0, sc = sleigh.scaleBase, rz = 0, flying = false, flipX = 1;
+    if (sleigh.pranceT > 0) sleigh.pranceT = Math.max(0, sleigh.pranceT - dt * 1.4);
+
+    if (finale.state === 'sleighOrbit') {
+      // Stage 1: Dramatic 360° 3D orbit around the Christmas tree (passes BEHIND the tree, then sweeps back in front!)
+      const k = clamp((elapsed - finale.t0) / finale.orbitDur, 0, 1);
+      const ease = k < 0.14 ? (k * k) / 0.14 : (k > 0.88 ? 1 - Math.pow(1 - k, 2) / 0.12 : k);
+      const ang = finale.startAng - ease * TAU; // counter-clockwise: right -> behind tree -> left -> front -> right
+      const blendOut = smoothstep(0.0, 0.16, k);
+      const radX = lerp(Math.hypot(finale.p0.x, finale.p0.z), layout.port ? 4.3 : 5.4, blendOut);
+      const radZ = lerp(Math.hypot(finale.p0.x, finale.p0.z), layout.port ? 3.8 : 4.6, blendOut);
+      const ox = Math.cos(ang) * radX;
+      const oz = Math.sin(ang) * radZ;
+      const oy = lerp(finale.p0.y, camLookY + 0.35, blendOut) + Math.sin(ease * TAU) * 1.15 + Math.sin(elapsed * 9.5) * 0.08;
+      // Tangent x-velocity: dx/dt = +sin(ang) * radX; default caravan faces LEFT (-x), so flip when moving RIGHT (+x)
+      const dxDir = Math.sin(ang);
+      flipX = dxDir > 0.05 ? -1 : 1;
+      // Smoothly transition behind tree particles when z < -0.15!
+      setSleighRenderOrder(oz < -0.15);
+      // Slight perspective depth scale boost in front, shrink behind
+      const depthK = clamp(1 + oz * 0.055, 0.72, 1.24);
+      sleighGroup.position.set(ox, oy, oz);
+      sc = sleigh.scaleBase * depthK;
       op = 1;
-      rz = Math.sin(elapsed * 8.0) * 0.034 * (1 - k * 0.45) + 0.03 * Math.sin(k * Math.PI) - 0.035 * k;
+      rz = Math.sin(elapsed * 9.0) * 0.035 + (flipX > 0 ? 1 : -1) * Math.cos(ease * TAU) * 0.09;
       flying = true;
       if (k >= 1) {
+        finale.state = 'sleighCharge'; finale.t0 = elapsed; finale.p0 = sleighGroup.position.clone();
+        setSleighRenderOrder(false);
+        if (audio.ctx) audio.sfxWhoosh();
+        spawnBubble(window.innerWidth * 0.5, window.innerHeight * 0.38, '刹不住车啦！！小心屏幕！！😱💥', 1.3);
+      }
+    } else if (finale.state === 'sleighCharge') {
+      // Stage 2: Charges straight toward the center of the screen!
+      const k = clamp((elapsed - finale.t0) / finale.chargeDur, 0, 1);
+      const ke = Math.pow(k, 2.05); // accelerating rush!
+      const targetY = camLookY + (layout.port ? 0.0 : 0.12);
+      const px = lerp(finale.p0.x, 0, smoothstep(0, 0.62, k));
+      const py = lerp(finale.p0.y, targetY, smoothstep(0, 0.75, k)) + Math.sin(elapsed * 18) * 0.06 * (1 - k * 0.5);
+      const pz = lerp(finale.p0.z, dist - 3.6, ke);
+      sleighGroup.position.set(px, py, pz);
+      sc = sleigh.scaleBase * lerp(1.05, 2.85, Math.pow(k, 1.65));
+      op = 1;
+      rz = Math.sin(elapsed * 22) * (0.04 + 0.06 * k);
+      flipX = 1;
+      flying = true;
+      if (k >= 1) {
+        // IMPACT! Smash right into the center of the screen!
         finale.state = 'done';
         sleighGroup.visible = false;
         caravanMesh.material.opacity = 0;
         for (let i = 0; i < giftMeshes.length; i++) { giftMeshes[i].visible = false; giftMeshes[i].material.opacity = 0; }
+        startGlassShatter();
         return;
       }
     } else if (finale.state === 'done' || sleigh.state === 'gone') return;
@@ -854,23 +919,27 @@
       op = smoothstep(0, 0.1, e);
       rz = Math.sin(elapsed * 7.2) * 0.032 * (1 - ee * 0.5) + 0.05 * Math.sin(e * Math.PI) + Math.sin(elapsed * 1.2) * 0.01;
       flying = true;
+      setSleighRenderOrder(false);
       if (e >= 1) { sleigh.state = 'parked'; sleigh.t0 = elapsed; }
     } else if (sleigh.state === 'parked') {
       const t = elapsed - sleigh.t0;
-      sleighGroup.position.set(sleigh.p2.x + Math.sin(t * 0.5) * 0.03, sleigh.p2.y + Math.sin(t * 1.1) * 0.05 + Math.sin(t * 0.8) * 0.012, sleigh.p2.z);
-      rz = -0.006 + Math.sin(t * 0.85) * 0.012;
+      const pr = sleigh.pranceT > 0 ? Math.sin(sleigh.pranceT * Math.PI * 3) * 0.14 * sleigh.pranceT : 0;
+      sleighGroup.position.set(sleigh.p2.x + Math.sin(t * 0.5) * 0.03, sleigh.p2.y + Math.sin(t * 1.1) * 0.05 + pr, sleigh.p2.z);
+      rz = -0.006 + Math.sin(t * 0.85) * 0.012 + pr * 0.25;
       op = 1; sc = sleigh.scaleBase;
+      setSleighRenderOrder(false);
     } else return;
-    sleighGroup.scale.set(sc, sc, 1);
+    sleighGroup.scale.set(sc * flipX, sc, 1);
     sleighGroup.rotation.z = rz;
     sleighGroup.rotation.x = Math.sin(elapsed * 0.7) * 0.01;
     caravanMesh.material.opacity = op;
 
     // Live articulated reindeer gallop & physically attached rein/trace animation
     if (caravanCtx && caravanTex && op > 0.01) {
-      const targetRun = flying ? 1 : 0;
-      sleigh.runBlend += (targetRun - sleigh.runBlend) * Math.min(1, dt * 4.2);
-      sleigh.gaitPhase += dt * lerp(1.5, 9.2, sleigh.runBlend);
+      const targetRun = (flying || sleigh.pranceT > 0.1) ? 1 : 0;
+      const speedMul = finale.state === 'sleighCharge' ? 15.5 : (finale.state === 'sleighOrbit' ? 11.2 : 9.2);
+      sleigh.runBlend += (targetRun - sleigh.runBlend) * Math.min(1, dt * 4.5);
+      sleigh.gaitPhase += dt * lerp(1.5, speedMul, sleigh.runBlend);
       const minStep = (flying || sleigh.runBlend > 0.04) ? (1 / 30) : (1 / 12);
       if (sleigh.lastDraw < 0 || (elapsed - sleigh.lastDraw) >= minStep) {
         SANTA.drawCaravanFrame(caravanCtx, { withSanta: caravanHasSanta, gaitPhase: sleigh.gaitPhase, runBlend: sleigh.runBlend });
@@ -918,31 +987,35 @@
       const pBox = worldFromScreen(layout.box.fx + 0.006, layout.box.fy + 0.006, layout.santaStand.z);
       const pStand = worldFromScreen(layout.santaStand.fx, layout.santaStand.fy, layout.santaStand.z);
       let px, py, pz, sc = 1, op = 1, bobY = 0, rot = 0, hide = false;
+      let animMode = 'idle', animFacing = -1, walkingSpeed = 0;
+
+      if (santa.jumpT > 0) santa.jumpT = Math.max(0, santa.jumpT - dt * 1.65);
+
       if (returning) {
-        // finale: walks back to the sleigh, waving goodbye, hops in — then the reindeer set off
+        // Articulated Naiwa-Santa turns right, steps briskly back to the sleigh, and hops aboard!
         const w0 = elapsed - finale.t0, k = clamp(w0 / finale.backDur, 0, 1);
         const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
         px = lerp(pStand.x, pStart.x, e); py = lerp(pStand.y, pStart.y, e); pz = lerp(pStand.z, pStart.z, e);
-        bobY = Math.abs(Math.sin(w0 * 9.4)) * 0.075 * (1 - 0.25 * k) + Math.sin(elapsed * 2.1) * 0.014;
-        rot = Math.sin(w0 * 9.4) * 0.032 * (1 - 0.45 * k);
-        sc = 1 - 0.22 * smoothstep(0.86, 1, k);
+        bobY = Math.sin(k * Math.PI) * 0.04;
+        sc = 1 - 0.24 * smoothstep(0.84, 1, k);
+        animMode = 'walk'; animFacing = 1; walkingSpeed = 12.2;
         if (k >= 1) {
           hide = true; santa.active = false;
-          setCaravanSanta(true); // seated in the sleigh again — still only one Santa
+          setCaravanSanta(true); // seated in the sleigh again — strictly one Naiwa-Santa
           startSleighAway();
         }
       } else if (tau < santa.walking) {
-        // steps down from the sleigh with a small springy hop
+        // Hops down from the sleigh with bouncy articulated feet!
         const k = clamp(tau / santa.walking, 0, 1);
-        sc = 0.3 + 0.7 * spring01(clamp(k * 1.15, 0, 1));
-        px = pStart.x; py = pStart.y + (1 - k) * 0.5; pz = pStart.z; op = smoothstep(0, 0.25, k); rot = -0.14 * Math.sin(k * Math.PI);
+        sc = 0.35 + 0.65 * spring01(clamp(k * 1.15, 0, 1));
+        px = pStart.x; py = pStart.y + (1 - k) * 0.45; pz = pStart.z; op = smoothstep(0, 0.25, k);
+        animMode = 'carry'; animFacing = -1; walkingSpeed = 8.5;
       } else if (tau < santa.walking + santa.walkDur) {
-        // walks to the centre under the tree, carrying the gift box
+        // Walks with articulated alternating feet & bouncing gift sack to the tree center!
         const w0 = tau - santa.walking, k = clamp(w0 / santa.walkDur, 0, 1);
         const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
         px = lerp(pStart.x, pBox.x, e); py = lerp(pStart.y, pBox.y, e); pz = lerp(pStart.z, pBox.z, e);
-        bobY = Math.abs(Math.sin(w0 * 9.4)) * 0.085;
-        rot = Math.sin(w0 * 9.4) * 0.035;
+        animMode = 'carry'; animFacing = -1; walkingSpeed = 11.4;
         if (k >= 0.94 && !santa.placed) {
           santa.placed = true; boxState.present = true; boxState.visT = 1; boxState.landedAt = elapsed;
           pickSantaGift();
@@ -950,15 +1023,16 @@
           if (placedBox) { placedBox.material.map = placedBoxTex[boxState.theme % placedBoxTex.length]; placedBox.material.needsUpdate = true; }
           emitSparkleAtBox(26);
           if (audio.ctx) audio.sfxGiftClose();
-          showHint('点击任意处放烟花 · 点树下那只礼盒拆礼物', 12000);
+          showHint('点树上吊线摇落奶蛙 · 戳奶蛙圣诞老人 · 点礼盒拆礼物', 14000);
         }
       } else {
-        // steps aside to the right of the box and stays there, gently waving
+        // Steps aside to the right of the box, then stands cheering & waving his articulated right paw!
         const k = clamp((tau - santa.walking - santa.walkDur) / santa.asideDur, 0, 1);
         const e = 1 - Math.pow(1 - k, 3);
         px = lerp(pBox.x, pStand.x, e); py = lerp(pBox.y, pStand.y, e); pz = lerp(pBox.z, pStand.z, e);
-        bobY = Math.abs(Math.sin(elapsed * 2.1)) * 0.022;
-        rot = Math.sin(elapsed * 1.3) * 0.02;
+        animMode = k < 0.92 ? 'walk' : (santa.jumpT > 0.04 ? 'jump' : 'idle');
+        animFacing = k < 0.92 ? 1 : -1;
+        walkingSpeed = k < 0.92 ? 10.5 : 0;
       }
       if (hide) santaActor.visible = false;
       else {
@@ -967,10 +1041,13 @@
         santaActor.rotation.z = rot;
         santaActor.scale.set(sc, sc, 1);
         santaActor.material.opacity = op;
-        if (carry !== santa.texCarry) {
-          santa.texCarry = carry;
-          santaActor.material.map = carry ? santaTexCarry : santaTexIdle;
-          santaActor.material.needsUpdate = true;
+        santa.mode = animMode; santa.facing = animFacing;
+        if (walkingSpeed > 0) santa.stepPhase += dt * walkingSpeed;
+        const stepInterval = (walkingSpeed > 0 || santa.jumpT > 0) ? (1 / 30) : (1 / 18);
+        if (santaCtx && santaTex && (santa.lastDraw < 0 || (elapsed - santa.lastDraw) >= stepInterval)) {
+          SANTA.drawSantaActorFrame(santaCtx, { mode: animMode, phase: santa.stepPhase, time: elapsed, facing: animFacing, jumpT: santa.jumpT });
+          santaTex.needsUpdate = true;
+          santa.lastDraw = elapsed;
         }
       }
     }
@@ -1394,20 +1471,32 @@
     const gi = hitBox(e.clientX, e.clientY);
     if (gi) { openGift(); return; }
     // fireworks appear only here: right where the mouse / finger taps
+    if (handlePlayClick(e.clientX, e.clientY)) return;
     if (fx) {
       const cfg = FXM.showForClick(e.clientX, e.clientY);
       fx.launch(e.clientX, e.clientY, cfg);
     }
   }
+  let pointerDown = false, lastWandX = -999, lastWandY = -999;
   function handlePointerMove(e) {
     if (!gateOpen) return;
     camParT.x = clamp((e.clientX / window.innerWidth) * 2 - 1, -1, 1);
     camParT.y = clamp(1 - (e.clientY / window.innerHeight) * 2, -1, 1);
     lastPointer = elapsed;
+    // Interactive fairy-wand stardust ribbon when dragging across the night sky!
+    if ((e.buttons & 1) && !state.modalOpen && !drawerOpen && !(e.target && e.target.closest && e.target.closest('.tools,.drawer,.scrim,.gift-modal'))) {
+      if (Math.hypot(e.clientX - lastWandX, e.clientY - lastWandY) > 7) {
+        addWandSpark(e.clientX, e.clientY);
+        lastWandX = e.clientX; lastWandY = e.clientY;
+      }
+    }
     if (e.pointerType === 'touch') { setHover(false, e); return; }
-    if (e.target && e.target.closest && e.target.closest('.tools,.drawer,.scrim,.gift-modal')) { setHover(false, e); return; }
-    if (state.modalOpen || drawerOpen) { setHover(false, e); return; }
-    setHover(hitBox(e.clientX, e.clientY), e);
+    if (e.target && e.target.closest && e.target.closest('.tools,.drawer,.scrim,.gift-modal')) { setHover(false, e); updatePlayHover(-999, -999); return; }
+    if (state.modalOpen || drawerOpen) { setHover(false, e); updatePlayHover(-999, -999); return; }
+    const hb = hitBox(e.clientX, e.clientY);
+    setHover(hb, e);
+    if (!hb) updatePlayHover(e.clientX, e.clientY);
+    else updatePlayHover(-999, -999);
   }
   let lastHoverSound = 0;
   function setHover(hb, e) {
@@ -1553,12 +1642,656 @@
   }
 
   /* ============================================================
+   *  Interactive Playground: Hanging Naiwa-Head Tree Ornaments,
+   *  Rolling Tree Physics, Fun Click Easter Eggs, Fairy Wand & Glass Shatter!
+   * ============================================================ */
+  const naiwaOrnaments = [];
+  const bubbles = [];
+  const wandTrail = [];
+  const shatter = { active: false, t0: 0, dur: 5.4, cx: 0, cy: 0, cracks: [], rings: [], shards: [], stars: [] };
+  let hoveredOrnament = null, funToolsShown = false, treeWaveT = -10;
+
+  const SANTA_QUOTES = [
+    '我是圣诞奶蛙！🎅🐸',
+    '别戳我胖肚肚啦，好痒！😆',
+    '树下礼盒里藏了大惊喜哦🎁',
+    '树枝上挂着我好多兄弟，点绳子试试！',
+    '等收下礼物，看我骑鹿车撞碎屏幕💥',
+    '圣诞快乐！暴富暴美没烦恼✨'
+  ];
+  const RUDOLPH_QUOTES = [
+    '鲁道夫：红鼻子能量已充满🔴✨',
+    '叮叮当~ 驯鹿四条腿热身完毕！',
+    '点右上角「撞屏彩蛋」立刻起飞🛷'
+  ];
+
+  function spawnBubble(x, y, text, dur) {
+    bubbles.push({
+      x: clamp(x, 96, window.innerWidth - 96),
+      y: clamp(y, 70, window.innerHeight - 60),
+      text, age: 0, life: dur || 2.3
+    });
+    if (bubbles.length > 6) bubbles.shift();
+  }
+  function addWandSpark(x, y) {
+    wandTrail.push({ x, y, vx: rnd(-18, 18), vy: rnd(-28, 12), r: rnd(2.2, 5.2), age: 0, life: rnd(0.45, 0.85), hue: Math.random() < 0.65 ? '#FFE6A8' : (Math.random() < 0.5 ? '#FFD4E6' : '#C2EEFF') });
+    if (wandTrail.length > 90) wandTrail.shift();
+  }
+
+  function initNaiwaOrnaments() {
+    const rawHeads = (window.StarryNaiwaAssets && window.StarryNaiwaAssets.heads) || [];
+    if (!rawHeads.length) return;
+    // 12 well-spaced 3D pine-bough hanging positions wrapping around the tree tiers!
+    const anchors = [
+      { y: 6.55, th: 0.45,  len: 36, rMul: 1.06 },
+      { y: 5.95, th: -0.95, len: 42, rMul: 1.06 },
+      { y: 5.30, th: 1.35,  len: 44, rMul: 1.05 },
+      { y: 4.80, th: -0.22, len: 46, rMul: 1.06 },
+      { y: 4.25, th: 2.20,  len: 42, rMul: 1.05 },
+      { y: 3.75, th: -1.65, len: 48, rMul: 1.05 },
+      { y: 3.30, th: 0.72,  len: 52, rMul: 1.06 },
+      { y: 2.85, th: -0.78, len: 50, rMul: 1.06 },
+      { y: 2.35, th: 1.72,  len: 46, rMul: 1.05 },
+      { y: 1.95, th: -2.25, len: 48, rMul: 1.05 },
+      { y: 1.50, th: 0.12,  len: 54, rMul: 1.06 },
+      { y: 1.20, th: -1.25, len: 50, rMul: 1.05 }
+    ];
+    naiwaOrnaments.length = 0;
+    rawHeads.forEach((meta, i) => {
+      const a = anchors[i % anchors.length];
+      const im = new Image();
+      im.src = meta.src;
+      const rad = treeEnvRadius(a.y) * a.rMul + 0.08;
+      naiwaOrnaments.push({
+        id: meta.id, title: meta.title, quote: meta.quote, img: im,
+        y3: a.y, r3: rad, th0: a.th, strLen: a.len,
+        state: 'hang', // 'hang' | 'falling' | 'gone'
+        ang: rnd(-0.12, 0.12), vang: 0, hover: 0,
+        ax: 0, ay: 0, hx: 0, hy: 0, sz: 22, depth: 0, vis: false,
+        // falling/rolling physics
+        x: 0, y: 0, vx: 0, vy: 0, rot: 0, vrot: 0, bounces: 0, fallAge: 0, snapAge: 0, snapLen: a.len, popIn: 1
+      });
+    });
+    syncRehangBtn();
+  }
+
+  function syncRehangBtn() {
+    if (!el.rehangLabel) return;
+    const dropped = naiwaOrnaments.filter(o => o.state !== 'hang').length;
+    el.rehangLabel.textContent = dropped >= naiwaOrnaments.length && dropped > 0 ? '重新挂满奶蛙' : (`奶蛙 ${dropped}/${naiwaOrnaments.length}`);
+  }
+
+  function rehangAllOrnaments() {
+    naiwaOrnaments.forEach((o, i) => {
+      o.state = 'hang'; o.ang = (i % 2 ? 1 : -1) * 0.45; o.vang = rnd(-1.4, 1.4);
+      o.popIn = 0; o.bounces = 0; o.fallAge = 0; o.snapAge = 0;
+    });
+    syncRehangBtn();
+    if (audio.ctx) audio.sfxTreePulse();
+    if (el.btnRehang) { el.btnRehang.classList.remove('is-pulse'); void el.btnRehang.offsetWidth; el.btnRehang.classList.add('is-pulse'); }
+    toast('12 只魔性奶蛙挂坠已重新挂满圣诞树！点吊线看它们滚落 🐸', 2800);
+  }
+
+  function shakeTreeOrnaments(strength) {
+    const k = strength || 3.4;
+    naiwaOrnaments.forEach((o, i) => {
+      if (o.state === 'hang') o.vang += (i % 2 ? 1 : -1) * rnd(k * 0.65, k * 1.25);
+    });
+  }
+
+  function dropOrnament(o) {
+    if (!o || o.state !== 'hang') return;
+    o.state = 'falling';
+    o.x = o.hx; o.y = o.hy;
+    const centerX = playW * 0.5;
+    const side = o.hx >= centerX ? 1 : -1;
+    // Outward push along the conical tree slope + playful upward pop + fast comedic spin!
+    o.vx = side * rnd(55, 135) + o.vang * 22;
+    o.vy = rnd(-115, -55);
+    o.rot = o.ang;
+    o.vrot = side * rnd(6.5, 12.5);
+    o.bounces = 0; o.fallAge = 0; o.snapAge = 0.001; o.snapLen = o.strLen;
+    if (audio.ctx) audio.sfxStringSnap();
+    spawnBubble(o.hx, o.hy - 26, o.quote, 2.2);
+    // Golden snap sparkles right at the broken thread!
+    if (fx) {
+      for (let i = 0; i < 14; i++) {
+        const a = rnd(TAU), sp = rnd(28, 120) * fx.sc;
+        fx._ember(o.ax, o.ay + o.strLen * 0.35, Math.cos(a) * sp, Math.sin(a) * sp - 20, i % 2 ? FXM.style('gold') : FXM.style('champagne'), { life: rnd(0.35, 0.75), size: rnd(0.7, 1.4), drag: 2.2, grav: 48, alpha0: 0.92, glitter: 0.9, gfreq: 30 });
+      }
+    }
+    syncRehangBtn();
+    const dropped = naiwaOrnaments.filter(it => it.state !== 'hang').length;
+    if (dropped === naiwaOrnaments.length && naiwaOrnaments.length > 0) {
+      toast('🎉 12 只奶蛙全部摇落滚下树啦！马上给你重新挂满~', 3400);
+      if (fx) {
+        fx.burst(playW * 0.28, playH * 0.28, 'snowflake', { palette: ['gold', 'champagne'] });
+        fx.burst(playW * 0.72, playH * 0.26, 'chrys', { palette: ['crimson', 'gold'] });
+      }
+      setTimeout(() => { if (naiwaOrnaments.every(it => it.state !== 'hang')) rehangAllOrnaments(); }, 3400);
+    }
+  }
+
+  /* Point-to-segment distance for clicking EITHER a hanging thread OR its Naiwa head! */
+  function distToSeg(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy || 1;
+    const t = clamp(((px - x1) * dx + (py - y1) * dy) / l2, 0, 1);
+    return Math.hypot(px - (x1 + dx * t), py - (y1 + dy * t));
+  }
+
+  function findOrnamentAt(x, y) {
+    let best = null, bestD = 1e9;
+    for (let i = 0; i < naiwaOrnaments.length; i++) {
+      const o = naiwaOrnaments[i];
+      if (!o.vis || o.state !== 'hang') continue;
+      const dHead = Math.hypot(x - o.hx, y - o.hy);
+      const dStr = distToSeg(x, y, o.ax, o.ay, o.hx, o.hy);
+      if (dHead <= o.sz * 1.22 || dStr <= 13) {
+        const score = Math.min(dHead, dStr + 4);
+        if (score < bestD) { bestD = score; best = o; }
+      }
+    }
+    return best;
+  }
+
+  function hitSantaActor(x, y) {
+    if (!santaActor || !santaActor.visible || !santa.active) return false;
+    const p = projectWorldToScreen(santaActor.position.x, santaActor.position.y, santaActor.position.z);
+    return Math.hypot(x - p.x, y - p.y) <= (layout.port ? 54 : 74);
+  }
+  function hitTopper(x, y) {
+    if (!starMesh || !starMesh.visible) return false;
+    const p = projectWorldToScreen(starMesh.position.x, starMesh.position.y, starMesh.position.z);
+    return Math.hypot(x - p.x, y - p.y) <= (layout.port ? 34 : 46);
+  }
+  function hitSleigh(x, y) {
+    if (!sleighGroup || !sleighGroup.visible || sleigh.state !== 'parked') return false;
+    const p = projectWorldToScreen(sleighGroup.position.x, sleighGroup.position.y, sleighGroup.position.z);
+    return Math.abs(x - p.x) <= (layout.port ? 95 : 175) && Math.abs(y - p.y) <= (layout.port ? 46 : 72);
+  }
+
+  function updatePlayHover(x, y) {
+    hoveredOrnament = findOrnamentAt(x, y);
+    const hit = !!(hoveredOrnament || hitSantaActor(x, y) || hitTopper(x, y) || hitSleigh(x, y));
+    if (hit !== hoverPlay) {
+      hoverPlay = hit;
+      if (!hoverBox) document.body.style.cursor = hit ? 'pointer' : '';
+    }
+  }
+
+  function handlePlayClick(x, y) {
+    // 1. Click a hanging golden thread or Naiwa head -> snap string & roll down the tree!
+    const orn = findOrnamentAt(x, y);
+    if (orn) { dropOrnament(orn); return true; }
+    // 2. Click articulated Naiwa-Santa -> joyful jump, squeak, hearts/stars & funny bubble!
+    if (hitSantaActor(x, y)) {
+      santa.jumpT = 1.0;
+      if (audio.ctx) audio.sfxNaiwaSqueak();
+      const p = projectWorldToScreen(santaActor.position.x, santaActor.position.y + 0.55, santaActor.position.z);
+      spawnBubble(p.x, p.y - 36, pick(SANTA_QUOTES), 2.5);
+      if (fx) {
+        for (let i = 0; i < 18; i++) {
+          const a = rnd(TAU), sp = rnd(40, 145) * fx.sc;
+          fx._ember(p.x, p.y, Math.cos(a) * sp, Math.sin(a) * sp - 45, i % 2 ? FXM.style('gold') : FXM.style('pink'), { life: rnd(0.5, 1.0), size: rnd(0.8, 1.7), drag: 2.0, grav: 50, alpha0: 0.95, glitter: 0.9, gfreq: 30 });
+        }
+      }
+      return true;
+    }
+    // 3. Click 8-point Crystal Tree Topper -> starlight pulse wave + chimes + wiggle all Naiwa heads!
+    if (hitTopper(x, y)) {
+      starCheer = 1.5;
+      treeWaveT = elapsed;
+      shakeTreeOrnaments(5.5);
+      if (audio.ctx) audio.sfxTreePulse();
+      const p = projectWorldToScreen(starMesh.position.x, starMesh.position.y, starMesh.position.z);
+      spawnBubble(p.x, p.y + 42, '✨ 星光充能！奶蛙们晃起来啦~', 2.2);
+      if (fx) fx.flashes.push({ x: p.x, y: p.y, age: 0, life: 0.4, r: 95 * fx.sc, rgb: [255, 232, 178], str: 0.55 });
+      return true;
+    }
+    // 4. Click parked Reindeer / Sleigh -> Rudolph nose flash, bells, prance!
+    if (hitSleigh(x, y)) {
+      sleigh.pranceT = 1.0;
+      if (audio.ctx) audio.sfxRudolphBell();
+      const p = projectWorldToScreen(sleighGroup.position.x, sleighGroup.position.y + 0.3, sleighGroup.position.z);
+      spawnBubble(p.x, p.y - 46, pick(RUDOLPH_QUOTES), 2.4);
+      if (fx) {
+        for (let i = 0; i < 16; i++) {
+          const a = rnd(TAU), sp = rnd(35, 130) * fx.sc;
+          fx._ember(p.x - 45, p.y, Math.cos(a) * sp, Math.sin(a) * sp - 20, i % 3 === 0 ? FXM.style('red') : FXM.style('gold'), { life: rnd(0.45, 0.9), size: rnd(0.8, 1.6), drag: 2.1, grav: 35, alpha0: 0.92, glitter: 0.9, gfreq: 30 });
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /* ============================================================
+   *  Procedural Full-Screen Glass Shatter Effect (on Sleigh Impact!)
+   * ============================================================ */
+  function startGlassShatter() {
+    const W = playW || window.innerWidth, H = playH || window.innerHeight;
+    const cx = W * 0.5, cy = H * 0.5;
+    shatter.active = true; shatter.t0 = elapsed; shatter.cx = cx; shatter.cy = cy;
+    shatter.cracks = []; shatter.rings = []; shatter.shards = []; shatter.stars = [];
+    camShake = 1.0;
+    if (audio.ctx) audio.sfxGlassShatter();
+    shakeTreeOrnaments(8.0);
+    spawnBubble(cx, cy - Math.min(130, H * 0.16), '咚！！奶蛙鹿车把屏幕撞碎啦！💥🐸', 3.4);
+
+    // 1. 20 jagged branching radial fracture cracks radiating from center impact crater
+    const maxR = Math.hypot(W, H) * 0.62;
+    const nRad = 20;
+    const radAngles = [];
+    for (let i = 0; i < nRad; i++) {
+      const a0 = (i / nRad) * TAU + rnd(-0.11, 0.11);
+      radAngles.push(a0);
+      const pts = [[cx, cy]];
+      let r = 0, a = a0;
+      const steps = 11;
+      for (let s = 1; s <= steps; s++) {
+        r += (maxR / steps) * rnd(0.65, 1.28);
+        a += rnd(-0.085, 0.085);
+        pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+      }
+      shatter.cracks.push({ pts, w: rnd(1.4, 2.7), alpha: rnd(0.72, 0.98) });
+      // Branching secondary fracture off main crack
+      if (i % 2 === 0 && pts.length > 5) {
+        const bi = 3 + Math.floor(rnd(3));
+        const bp = pts[bi];
+        let ba = a0 + (Math.random() < 0.5 ? 1 : -1) * rnd(0.28, 0.58), br = 0;
+        const bpts = [[bp[0], bp[1]]];
+        for (let s = 1; s <= 4; s++) {
+          br += rnd(28, 66);
+          ba += rnd(-0.12, 0.12);
+          bpts.push([bp[0] + Math.cos(ba) * br, bp[1] + Math.sin(ba) * br]);
+        }
+        shatter.cracks.push({ pts: bpts, w: rnd(0.9, 1.6), alpha: rnd(0.55, 0.85) });
+      }
+    }
+
+    // 2. 4 concentric spiderweb stress rings bridging across the radial cracks
+    const ringRadii = [34, 78, 146, 245].map(v => v * clamp(Math.min(W, H) / 860, 0.65, 1.15));
+    ringRadii.forEach((rr0, ri) => {
+      const rpts = [];
+      for (let i = 0; i <= nRad; i++) {
+        const a = radAngles[i % nRad];
+        const rr1 = rr0 * rnd(0.84, 1.16);
+        rpts.push([cx + Math.cos(a) * rr1, cy + Math.sin(a) * rr1]);
+      }
+      shatter.rings.push({ pts: rpts, w: ri < 2 ? 1.8 : 1.2, alpha: ri < 2 ? 0.88 : 0.62 });
+    });
+
+    // 3. 56 flying 3D-tumbling translucent polygonal glass shards blasting outward!
+    for (let i = 0; i < 56; i++) {
+      const a = rnd(TAU), sp = rnd(180, 980) * clamp(W / 1280, 0.65, 1.15);
+      const sz = rnd(9, 34);
+      const verts = [];
+      const nv = 3 + Math.floor(rnd(3));
+      for (let v = 0; v < nv; v++) {
+        const va = (v / nv) * TAU + rnd(-0.35, 0.35), vr = sz * rnd(0.45, 1.0);
+        verts.push([Math.cos(va) * vr, Math.sin(va) * vr]);
+      }
+      shatter.shards.push({
+        x: cx + Math.cos(a) * rnd(0, 34), y: cy + Math.sin(a) * rnd(0, 34),
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - rnd(40, 220),
+        rot: rnd(TAU), vrot: rnd(-11, 11), tilt: rnd(TAU), vtilt: rnd(5, 14),
+        verts, tint: i % 3 === 0 ? 'rgba(210,242,255,' : (i % 3 === 1 ? 'rgba(255,252,245,' : 'rgba(182,226,255,')
+      });
+    }
+    // 4. Comedic dizzy golden stars flying off impact!
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * TAU + rnd(-0.15, 0.15), sp = rnd(140, 420);
+      shatter.stars.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 90, r: rnd(6, 14), rot: rnd(TAU), vrot: rnd(-7, 7) });
+    }
+  }
+
+  function updateAndDrawPlayFX(dt, uIntro) {
+    if (!playCv || !playCtx) return;
+    const ctx = playCtx, W = playW, H = playH, dpr = playDpr;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, playCv.width, playCv.height);
+    if (!gateOpen || !W) return;
+
+    // Reveal fun interactive buttons once the tree is built
+    if (!funToolsShown && uIntro >= 0.96) {
+      funToolsShown = true;
+      if (el.btnRehang) el.btnRehang.hidden = false;
+      if (el.btnCrash) el.btnCrash.hidden = false;
+    }
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // ---- 1. Topper Golden Ripple Wave ----
+    if (treeWaveT > 0 && elapsed - treeWaveT < 1.35 && starMesh) {
+      const k = (elapsed - treeWaveT) / 1.35;
+      const p = projectWorldToScreen(starMesh.position.x, starMesh.position.y, starMesh.position.z);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(255,226,154,${((1 - k) * 0.72).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1, 4.5 * (1 - k));
+      ctx.beginPath(); ctx.arc(p.x, p.y, 20 + k * Math.min(W, H) * 0.44, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
+
+    // ---- 2. Interactive Fairy-Wand Sparkler Trail (on sky drag) ----
+    for (let i = wandTrail.length - 1; i >= 0; i--) {
+      const w = wandTrail[i];
+      w.age += dt;
+      if (w.age >= w.life) { wandTrail.splice(i, 1); continue; }
+      w.x += w.vx * dt; w.y += w.vy * dt; w.vy += 38 * dt;
+      const a = 1 - w.age / w.life;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a;
+      ctx.fillStyle = w.hue;
+      const r = w.r * (0.4 + 0.6 * a);
+      ctx.beginPath(); ctx.moveTo(w.x, w.y - r * 2.1); ctx.quadraticCurveTo(w.x + r * 0.25, w.y - r * 0.25, w.x + r * 2.1, w.y); ctx.quadraticCurveTo(w.x + r * 0.25, w.y + r * 0.25, w.x, w.y + r * 2.1); ctx.quadraticCurveTo(w.x - r * 0.25, w.y + r * 0.25, w.x - r * 2.1, w.y); ctx.quadraticCurveTo(w.x - r * 0.25, w.y - r * 0.25, w.x, w.y - r * 2.1); ctx.fill();
+      ctx.restore();
+    }
+
+    // ---- 3. 12 Hanging Naiwa-Head Tree Ornaments (swaying golden threads + rolling tree-slope physics!) ----
+    const ornVis = smoothstep(0.84, 1.0, uIntro);
+    if (ornVis > 0.01 && naiwaOrnaments.length && treeObj) {
+      const rotY = treeObj.rotation.y;
+      const scBase = clamp(Math.min(W, H) / 920, 0.58, 1.12);
+      const treeTopP = projectWorldToScreen(0, 8.3, 0);
+      const treeBotP = projectWorldToScreen(0, 0.0, 0);
+      const treeBotEdgeP = projectWorldToScreen(3.05, 0.0, 0);
+      const treeHalfBaseW = Math.max(80, Math.abs(treeBotEdgeP.x - treeBotP.x));
+      const treeTopY = treeTopP.y, treeBotY = treeBotP.y, treeCenterX = treeBotP.x;
+
+      // Update & project all ornaments
+      for (let i = 0; i < naiwaOrnaments.length; i++) {
+        const o = naiwaOrnaments[i];
+        const th = o.th0 + rotY;
+        const wx = Math.cos(th) * o.r3, wz = Math.sin(th) * o.r3;
+        const p = projectWorldToScreen(wx, o.y3, wz);
+        o.ax = p.x; o.ay = p.y; o.depth = wz;
+        // Show front-facing ~72% of ornaments crisply so the tree never looks overcrowded from behind
+        o.vis = (o.state === 'hang') ? (wz > -0.75) : (o.state === 'falling');
+        const depthSc = clamp(0.82 + (wz + 2.5) * 0.065, 0.72, 1.14);
+        o.sz = 23 * scBase * depthSc;
+        const lenPx = o.strLen * scBase * depthSc;
+
+        if (o.state === 'hang') {
+          o.popIn = Math.min(1, o.popIn + dt * 3.2);
+          const isHov = hoveredOrnament === o;
+          o.hover += ((isHov ? 1 : 0) - o.hover) * Math.min(1, dt * 14);
+          // Spring pendulum breeze physics
+          const wind = Math.sin(elapsed * 1.45 + i * 1.3) * 0.45 + (isHov ? Math.sin(elapsed * 16) * 2.2 : 0);
+          o.vang += (-11.5 * o.ang - 1.9 * o.vang + wind) * dt;
+          o.ang = clamp(o.ang + o.vang * dt, -1.15, 1.15);
+          o.hx = o.ax + Math.sin(o.ang) * lenPx;
+          o.hy = o.ay + Math.cos(o.ang) * lenPx;
+        } else if (o.state === 'falling') {
+          if (o.snapAge > 0 && o.snapAge < 0.45) o.snapAge += dt;
+          o.fallAge += dt;
+          o.vy += 920 * scBase * dt;
+          o.x += o.vx * dt;
+          o.y += o.vy * dt;
+          o.rot += o.vrot * dt;
+
+          // Tree-branch slope bounce physics: as head falls past pine tiers, it bounces outward & rolls down the boughs!
+          if (o.y > treeTopY + 30 && o.y < treeBotY - 24 && o.vy > 0 && o.bounces < 3) {
+            const frac = clamp((o.y - treeTopY) / Math.max(1, treeBotY - treeTopY), 0, 1);
+            const coneHalfW = treeHalfBaseW * (0.14 + 0.88 * frac);
+            const dxTree = o.x - treeCenterX;
+            if (Math.abs(dxTree) < coneHalfW * 0.94 && Math.random() < dt * 7.2) {
+              const dir = dxTree >= 0 ? 1 : -1;
+              o.vy = -Math.abs(o.vy) * rnd(0.36, 0.52) - 45 * scBase;
+              o.vx = dir * (Math.abs(o.vx) * 0.7 + rnd(70, 145) * scBase);
+              o.vrot = dir * rnd(8, 16);
+              o.bounces++;
+              if (audio.ctx) audio.sfxRollBounce(0.65);
+              if (fx) {
+                for (let k = 0; k < 7; k++) {
+                  const a = rnd(TAU), sp = rnd(20, 85) * fx.sc;
+                  fx._ember(o.x, o.y + o.sz * 0.5, Math.cos(a) * sp, Math.sin(a) * sp - 24, k % 2 ? FXM.style('green') : FXM.style('gold'), { life: rnd(0.28, 0.55), size: rnd(0.6, 1.2), drag: 2.2, grav: 65, alpha0: 0.85, glitter: 0.8, gfreq: 28 });
+                }
+              }
+            }
+          }
+          // Ground floor elastic bounce & snow-roll!
+          const floorY = H - o.sz - 12;
+          if (o.y >= floorY) {
+            o.y = floorY;
+            if (Math.abs(o.vy) > 95 * scBase) {
+              o.vy = -Math.abs(o.vy) * 0.54;
+              o.vx *= 0.88;
+              o.vrot = (o.vx / Math.max(14, o.sz)) * 1.15;
+              if (audio.ctx) audio.sfxRollBounce(clamp(Math.abs(o.vy) / 380, 0.25, 0.9));
+              // Little snow puff on landing
+              if (fx) {
+                for (let k = 0; k < 6; k++) fx._ember(o.x + rnd(-10, 10), floorY + o.sz * 0.6, rnd(-55, 55), rnd(-65, -18), FXM.style('white'), { life: rnd(0.3, 0.6), size: rnd(0.8, 1.5), drag: 2.4, grav: 90, alpha0: 0.78 });
+              }
+            } else {
+              o.vy = 0;
+              o.vx *= Math.pow(0.86, dt * 60 * 0.08);
+              o.vrot = o.vx / Math.max(14, o.sz);
+            }
+          }
+          if (o.x < -80 || o.x > W + 80 || o.fallAge > 5.0) {
+            o.state = 'gone';
+            syncRehangBtn();
+          }
+        }
+      }
+
+      // Draw hanging ornaments (sorted back-to-front by depth)
+      const drawList = naiwaOrnaments.filter(o => o.vis).sort((a, b) => a.depth - b.depth);
+      for (let i = 0; i < drawList.length; i++) {
+        const o = drawList[i];
+        if (o.state === 'hang') {
+          const depthAlpha = ornVis * clamp(0.65 + (o.depth + 0.8) * 0.25, 0.45, 1.0);
+          const popSc = spring01(o.popIn) * (1 + 0.16 * o.hover);
+          ctx.save();
+          ctx.globalAlpha = depthAlpha;
+          // 1. Shimmering golden hanging thread from pine bough to ornament cap
+          const tg = ctx.createLinearGradient(o.ax, o.ay, o.hx, o.hy);
+          tg.addColorStop(0, 'rgba(255,226,154,.35)');
+          tg.addColorStop(0.5, o.hover > 0.1 ? 'rgba(255,248,216,.98)' : 'rgba(255,222,146,.82)');
+          tg.addColorStop(1, 'rgba(240,196,108,.95)');
+          ctx.strokeStyle = tg;
+          ctx.lineWidth = o.hover > 0.1 ? 2.2 : 1.35;
+          ctx.beginPath(); ctx.moveTo(o.ax, o.ay); ctx.lineTo(o.hx, o.hy - o.sz * 0.72 * popSc); ctx.stroke();
+          // Tiny gleaming pin knot on pine leaf
+          ctx.fillStyle = '#FFE9B2';
+          ctx.beginPath(); ctx.arc(o.ax, o.ay, 2.4, 0, TAU); ctx.fill();
+
+          // 2. Cutout Naiwa head charm swinging on the thread
+          ctx.translate(o.hx, o.hy);
+          ctx.rotate(o.ang * 0.85);
+          ctx.scale(popSc, popSc);
+          // Warm golden charm halo & hover ring
+          const r = o.sz;
+          if (o.hover > 0.04) {
+            ctx.strokeStyle = `rgba(255,232,166,${(o.hover * 0.92).toFixed(3)})`;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath(); ctx.arc(0, 0, r * 1.14, 0, TAU); ctx.stroke();
+          }
+          const hg = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.35);
+          hg.addColorStop(0, 'rgba(255,226,152,.36)'); hg.addColorStop(1, 'rgba(255,210,120,0)');
+          ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, 0, r * 1.35, 0, TAU); ctx.fill();
+          // Tiny brass ornament bail cap at top of head
+          ctx.fillStyle = '#E6BC66';
+          ctx.beginPath(); ctx.roundRect(-5, -r * 0.96, 10, 6, 2); ctx.fill();
+          ctx.strokeStyle = '#FFF0C2'; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.arc(0, -r * 1.06, 3.2, 0, TAU); ctx.stroke();
+          // Draw the cutout Naiwa meme head!
+          if (o.img && o.img.complete && o.img.naturalWidth) {
+            ctx.drawImage(o.img, -r, -r, r * 2, r * 2);
+          }
+          ctx.restore();
+        } else if (o.state === 'falling') {
+          // Recoiling snapped golden thread
+          if (o.snapAge > 0 && o.snapAge < 0.42) {
+            const sk = 1 - o.snapAge / 0.42;
+            ctx.save(); ctx.strokeStyle = `rgba(255,232,168,${(sk * 0.85).toFixed(3)})`; ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.moveTo(o.ax, o.ay);
+            ctx.quadraticCurveTo(o.ax + Math.sin(o.snapAge * 45) * 10 * sk, o.ay + o.snapLen * sk * 0.4, o.ax, o.ay + o.snapLen * sk * 0.72);
+            ctx.stroke(); ctx.restore();
+          }
+          // Tumble-rolling Naiwa head!
+          const fadeOut = o.fallAge > 4.2 ? clamp(1 - (o.fallAge - 4.2) / 0.8, 0, 1) : 1;
+          ctx.save();
+          ctx.globalAlpha = fadeOut;
+          ctx.translate(o.x, o.y);
+          ctx.rotate(o.rot);
+          const r = o.sz * 1.12;
+          if (o.img && o.img.complete && o.img.naturalWidth) {
+            ctx.drawImage(o.img, -r, -r, r * 2, r * 2);
+          }
+          ctx.restore();
+        }
+      }
+    }
+
+    // ---- 4. Dramatic Speed Lines during Sleigh Charge toward Screen Center! ----
+    if (finale.state === 'sleighCharge') {
+      const k = clamp((elapsed - finale.t0) / finale.chargeDur, 0, 1);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const cx = W * 0.5, cy = H * 0.5, maxR = Math.hypot(W, H) * 0.6;
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * TAU + Math.sin(elapsed * 12 + i) * 0.04;
+        const r0 = maxR * (0.34 - 0.14 * k + (i % 3) * 0.05);
+        const lg = ctx.createLinearGradient(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, cx + Math.cos(a) * maxR, cy + Math.sin(a) * maxR);
+        lg.addColorStop(0, 'rgba(255,232,174,0)');
+        lg.addColorStop(1, `rgba(255,236,184,${(0.32 * k).toFixed(3)})`);
+        ctx.strokeStyle = lg; ctx.lineWidth = 1.8 + k * 2.4;
+        ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(cx + Math.cos(a) * maxR, cy + Math.sin(a) * maxR); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // ---- 5. Full-Screen Shattered Glass Impact Effect! ----
+    if (shatter.active) {
+      const age = elapsed - shatter.t0;
+      if (age >= shatter.dur) {
+        shatter.active = false;
+      } else {
+        const crackFade = age < 3.9 ? 1 : clamp(1 - (age - 3.9) / (shatter.dur - 3.9), 0, 1);
+        const cx = shatter.cx, cy = shatter.cy;
+
+        // Brief bright impact flash right at t = 0..0.32s
+        if (age < 0.34) {
+          const fk = 1 - age / 0.34;
+          const fg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.hypot(W, H) * 0.55);
+          fg.addColorStop(0, `rgba(255,254,248,${(fk * 0.88).toFixed(3)})`);
+          fg.addColorStop(0.28, `rgba(215,240,255,${(fk * 0.42).toFixed(3)})`);
+          fg.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = fg; ctx.fillRect(0, 0, W, H);
+        }
+
+        // Frosted pulverized impact crater + radial & concentric beveled glass cracks!
+        ctx.save();
+        ctx.globalAlpha = crackFade;
+        const coreR = 54 * clamp(Math.min(W, H) / 860, 0.7, 1.15);
+        const coreG = ctx.createRadialGradient(cx, cy, 2, cx, cy, coreR * 1.8);
+        coreG.addColorStop(0, 'rgba(245,252,255,.52)');
+        coreG.addColorStop(0.35, 'rgba(195,232,255,.22)');
+        coreG.addColorStop(1, 'rgba(180,220,255,0)');
+        ctx.fillStyle = coreG; ctx.beginPath(); ctx.arc(cx, cy, coreR * 1.8, 0, TAU); ctx.fill();
+
+        const strokeCrack = (pts, w, al) => {
+          // Dark refraction shadow edge
+          ctx.strokeStyle = `rgba(6,16,28,${(al * 0.65).toFixed(3)})`;
+          ctx.lineWidth = w + 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          ctx.beginPath(); pts.forEach((p, idx) => idx ? ctx.lineTo(p[0] + 1.5, p[1] + 1.8) : ctx.moveTo(p[0] + 1.5, p[1] + 1.8)); ctx.stroke();
+          // Crisp ice-white prismatic glass fracture line
+          ctx.strokeStyle = `rgba(232,248,255,${(al * 0.94).toFixed(3)})`;
+          ctx.lineWidth = w;
+          ctx.beginPath(); pts.forEach((p, idx) => idx ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke();
+          // Thin bright specular highlight offset
+          ctx.strokeStyle = `rgba(255,255,255,${(al * 0.72).toFixed(3)})`;
+          ctx.lineWidth = Math.max(0.6, w * 0.42);
+          ctx.beginPath(); pts.forEach((p, idx) => idx ? ctx.lineTo(p[0] - 0.8, p[1] - 0.8) : ctx.moveTo(p[0] - 0.8, p[1] - 0.8)); ctx.stroke();
+        };
+        for (let i = 0; i < shatter.cracks.length; i++) strokeCrack(shatter.cracks[i].pts, shatter.cracks[i].w, shatter.cracks[i].alpha);
+        for (let i = 0; i < shatter.rings.length; i++) strokeCrack(shatter.rings[i].pts, shatter.rings[i].w, shatter.rings[i].alpha);
+        ctx.restore();
+
+        // Flying 3D-tumbling translucent polygonal glass shards
+        for (let i = 0; i < shatter.shards.length; i++) {
+          const sh = shatter.shards[i];
+          sh.vy += 1280 * dt;
+          sh.x += sh.vx * dt; sh.y += sh.vy * dt;
+          sh.vx *= Math.pow(0.985, dt * 60);
+          sh.rot += sh.vrot * dt; sh.tilt += sh.vtilt * dt;
+          if (sh.y > H + 80) continue;
+          const glint = 0.35 + 0.65 * Math.abs(Math.cos(sh.tilt));
+          const sy = Math.max(0.18, Math.abs(Math.sin(sh.tilt)));
+          ctx.save();
+          ctx.translate(sh.x, sh.y); ctx.rotate(sh.rot); ctx.scale(1, sy);
+          ctx.beginPath();
+          sh.verts.forEach((v, idx) => idx ? ctx.lineTo(v[0], v[1]) : ctx.moveTo(v[0], v[1]));
+          ctx.closePath();
+          ctx.fillStyle = sh.tint + (0.28 + 0.42 * glint).toFixed(3) + ')';
+          ctx.fill();
+          ctx.strokeStyle = `rgba(255,255,255,${(0.55 + 0.45 * glint).toFixed(3)})`;
+          ctx.lineWidth = 1.25; ctx.stroke();
+          ctx.restore();
+        }
+        // Comedic dizzy golden stars bouncing off impact!
+        if (age < 2.2) {
+          const sa = clamp(1 - age / 2.2, 0, 1);
+          for (let i = 0; i < shatter.stars.length; i++) {
+            const st = shatter.stars[i];
+            st.vy += 520 * dt; st.x += st.vx * dt; st.y += st.vy * dt; st.rot += st.vrot * dt;
+            ctx.save(); ctx.globalAlpha = sa; ctx.translate(st.x, st.y); ctx.rotate(st.rot);
+            ctx.fillStyle = '#FFE488';
+            ctx.beginPath();
+            for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5, rr0 = k % 2 ? st.r * 0.45 : st.r; k ? ctx.lineTo(Math.cos(a) * rr0, Math.sin(a) * rr0) : ctx.moveTo(Math.cos(a) * rr0, Math.sin(a) * rr0); }
+            ctx.closePath(); ctx.fill(); ctx.restore();
+          }
+        }
+      }
+    }
+
+    // ---- 6. Playful Floating Speech Bubbles ----
+    for (let i = bubbles.length - 1; i >= 0; i--) {
+      const b = bubbles[i];
+      b.age += dt;
+      if (b.age >= b.life) { bubbles.splice(i, 1); continue; }
+      const pIn = smoothstep(0, 0.16, b.age);
+      const pOut = 1 - smoothstep(b.life - 0.35, b.life, b.age);
+      const al = pIn * pOut;
+      const by = b.y - b.age * 18;
+      ctx.save();
+      ctx.globalAlpha = al;
+      ctx.font = '600 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+      const tw = ctx.measureText(b.text).width;
+      const pw = tw + 24, ph = 30;
+      const bx = clamp(b.x, pw * 0.5 + 12, W - pw * 0.5 - 12);
+      ctx.fillStyle = 'rgba(18, 28, 30, 0.88)';
+      ctx.strokeStyle = 'rgba(255, 218, 146, 0.72)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.roundRect(bx - pw * 0.5, by - ph * 0.5, pw, ph, 15); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFF5DF';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(b.text, bx, by + 0.5);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  /* ============================================================
    *  Bind events
    * ============================================================ */
   function bindEvents() {
     window.addEventListener('pointerdown', handlePointerDown, true);
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerleave', () => { camParT.x = 0; camParT.y = 0; });
+    if (el.btnRehang) el.btnRehang.addEventListener('click', () => {
+      unlockAudio();
+      const dropped = naiwaOrnaments.filter(o => o.state !== 'hang').length;
+      if (dropped > 0) rehangAllOrnaments();
+      else {
+        shakeTreeOrnaments(6.5);
+        const live = naiwaOrnaments.filter(o => o.vis && o.state === 'hang');
+        if (live.length) dropOrnament(pick(live));
+      }
+    });
+    if (el.btnCrash) el.btnCrash.addEventListener('click', () => { unlockAudio(); triggerSleighCrash(); });
     // any first gesture anywhere (canvas, buttons, keyboard, touch) unlocks / resumes the music
     window.addEventListener('pointerdown', () => unlockAudio(), true);
     window.addEventListener('keydown', () => unlockAudio(), true);
@@ -1618,14 +2351,17 @@
     const dt = Math.min(0.05, reduceMotion ? rawDt * 0.35 : rawDt); lastNow = now;
     if (gateOpen) elapsed += dt; else elapsed = 0; // the timeline starts only after the greeting card is tapped
 
-    // camera subtle parallax
-    if (reduceMotion) { camPar.x = 0; camPar.y = 0; }
+    // camera subtle parallax + impact screen shake
+    if (reduceMotion) { camPar.x = 0; camPar.y = 0; camShake = 0; }
     else {
       if (elapsed - lastPointer > 3.0) { camParT.x = Math.sin(elapsed * 0.17) * 0.25 + Math.sin(elapsed * 0.41) * 0.08; camParT.y = Math.sin(elapsed * 0.14 + 1.1) * 0.2; }
       const k = Math.min(1, dt * 2.6); camPar.x += (camParT.x - camPar.x) * k; camPar.y += (camParT.y - camPar.y) * k;
+      if (camShake > 0) camShake = Math.max(0, camShake - dt * 1.65);
     }
-    camera.position.set(camPar.x * 0.42, camBaseY + camPar.y * 0.24, dist);
-    camera.lookAt(camPar.x * 0.1, camLookY + camPar.y * 0.08, 0);
+    const shX = camShake > 0 ? Math.sin(elapsed * 78) * camShake * camShake * 0.48 : 0;
+    const shY = camShake > 0 ? Math.cos(elapsed * 92) * camShake * camShake * 0.36 : 0;
+    camera.position.set(camPar.x * 0.42 + shX, camBaseY + camPar.y * 0.24 + shY, dist);
+    camera.lookAt(camPar.x * 0.1 + shX * 0.3, camLookY + camPar.y * 0.08 + shY * 0.3, 0);
     camera.updateMatrixWorld();
 
     // entrance choreography: title letters (0–2.9s) → gift box → ribbon swirl → halo ring → tree grows out of the swirling disc
@@ -1681,8 +2417,8 @@
     updateSleigh(dt);
     updateScreens();
     updateSantaAndBox(dt);
-    // golden stardust trailing behind the sleigh during its flight (embers only)
-    if (fx && (sleigh.state === 'flying' || finale.state === 'sleighAway') && sleighGroup && sleighGroup.visible) {
+    // golden stardust trailing behind the sleigh during its flight / orbit / screen charge (embers only)
+    if (fx && (sleigh.state === 'flying' || finale.state === 'sleighOrbit' || finale.state === 'sleighCharge') && sleighGroup && sleighGroup.visible) {
       sleigh.emitAcc += dt * 86;
       let guard = 0;
       while (sleigh.emitAcc >= 1 && guard++ < 7) {
@@ -1700,6 +2436,7 @@
     }
     // fireworks: user clicks only (no ambient / scheduled shows); ribbon / halo of the entrance are drawn on the same overlay
     if (fx) { fx.update(dt); fx.render(dt); drawIntroFX(elapsed); }
+    updateAndDrawPlayFX(dt, uIntro);
 
     // tooltip / hover hygiene
     if (hoverBox && (state.modalOpen || drawerOpen || !boxState.present || boxState.visT < 0.5)) setHover(false, { clientX: -999, clientY: -999 });
@@ -1755,6 +2492,7 @@
     setTimeout(() => {
       try {
         initGL();
+        initNaiwaOrnaments();
         state.ready = true;
         if (!IS_EXPORT && params.get('drawer') === '1') openDrawer();
       } catch (err) { failInit(err); }
@@ -1781,6 +2519,10 @@
     get caravanHasSanta() { return caravanHasSanta; },
     get santaActorVisible() { return !!(santaActor && santaActor.visible); },
     openGift, closeGift, closeDrawer, openGate,
+    dropOrnament: (i) => { if (naiwaOrnaments[i]) dropOrnament(naiwaOrnaments[i]); },
+    rehangAllOrnaments, triggerSleighCrash, startGlassShatter,
+    get ornaments() { return naiwaOrnaments.map(o => ({ id: o.id, state: o.state, vis: o.vis, hx: Math.round(o.hx), hy: Math.round(o.hy) })); },
+    get shatterActive() { return shatter.active; },
     audioInfo: () => ({ ctx: audio.ctx ? audio.ctx.state : 'none', playing: audio.playing, track: audio.track, muted: audio.muted, master: audio.ctx ? +audio.master.gain.value.toFixed(3) : 0 }),
     fire: (x, y, type, palette) => { const cfg = { type: type || FXM.pickType(), palette: palette || FXM.pickSet() }; fx.launch(x, y, cfg); },
     burstNow: (x, y, type, palette) => { fx.burst(x, y, type || 'peony', { palette: palette || FXM.pickSet() }); },

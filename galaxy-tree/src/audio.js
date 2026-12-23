@@ -223,6 +223,114 @@
       const t = this.ctx.currentTime + 0.02;
       [84, 88, 91, 96].forEach((m, i) => this.note(t + i * 0.09, m, 1.2, 0.55, false, this.fxBus));
     }
+    /* ---------- playful interactive & glass-shatter foley ---------- */
+    sfxStringSnap() {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime + 0.005;
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(640, t);
+      o.frequency.exponentialRampToValueAtTime(1280, t + 0.075);
+      o.frequency.exponentialRampToValueAtTime(520, t + 0.16);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.18, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0004, t + 0.18);
+      o.connect(g); g.connect(this.fxBus); o.start(t); o.stop(t + 0.2);
+      this._noise(t, 0.05, 2200, 900, 0.12, 2.2, this.fxBus, 0.15);
+    }
+    sfxRollBounce(strength) {
+      if (!this.ctx) return;
+      const k = Math.max(0.25, Math.min(1, strength == null ? 0.7 : strength));
+      const t = this.ctx.currentTime + 0.004;
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      const base = 240 + Math.random() * 140;
+      o.type = 'sine';
+      o.frequency.setValueAtTime(base, t);
+      o.frequency.exponentialRampToValueAtTime(base * 2.15, t + 0.065);
+      o.frequency.exponentialRampToValueAtTime(base * 0.9, t + 0.14);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.14 * k, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0004, t + 0.15);
+      o.connect(g); g.connect(this.fxBus); o.start(t); o.stop(t + 0.17);
+    }
+    sfxNaiwaSqueak() {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime + 0.005;
+      [0, 0.11].forEach((off, idx) => {
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = 'sine';
+        const f0 = idx ? 660 : 520;
+        o.frequency.setValueAtTime(f0, t + off);
+        o.frequency.exponentialRampToValueAtTime(f0 * 1.75, t + off + 0.055);
+        o.frequency.exponentialRampToValueAtTime(f0 * 1.25, t + off + 0.105);
+        g.gain.setValueAtTime(0.0001, t + off);
+        g.gain.linearRampToValueAtTime(0.16, t + off + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0004, t + off + 0.115);
+        o.connect(g); g.connect(this.fxBus); o.start(t + off); o.stop(t + off + 0.13);
+      });
+    }
+    sfxRudolphBell() {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime + 0.005;
+      for (let i = 0; i < 8; i++) {
+        const tt = t + i * 0.045, f = 3100 + Math.random() * 1800;
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, tt); g.gain.linearRampToValueAtTime(0.06, tt + 0.005); g.gain.exponentialRampToValueAtTime(0.0003, tt + 0.16);
+        o.connect(g); g.connect(this.fxBus); g.connect(this.reverbIn); o.start(tt); o.stop(tt + 0.19);
+      }
+      this.note(t + 0.04, 88, 0.7, 0.45, false, this.fxBus);
+      this.note(t + 0.12, 95, 0.8, 0.48, false, this.fxBus);
+    }
+    sfxTreePulse() {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime + 0.01;
+      [79, 84, 88, 91, 96, 100, 103].forEach((m, i) => this.note(t + i * 0.055, m, 1.1, 0.58 - i * 0.03, false, this.fxBus));
+    }
+    sfxWhoosh() {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime + 0.01;
+      this._noise(t, 0.95, 240, 1850, 0.34, 1.2, this.fxBus, 0.4);
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(160, t);
+      o.frequency.exponentialRampToValueAtTime(640, t + 0.88);
+      const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(420, t); lp.frequency.exponentialRampToValueAtTime(2200, t + 0.88);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.065, t + 0.55); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.95);
+      o.connect(lp); lp.connect(g); g.connect(this.fxBus); o.start(t); o.stop(t + 0.98);
+    }
+    sfxGlassShatter() {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime + 0.008;
+      // 1. Heavy comedic impact thud + sharp glass fracture crack
+      const thud = this.ctx.createOscillator(), tg = this.ctx.createGain();
+      thud.type = 'sine'; thud.frequency.setValueAtTime(135, t); thud.frequency.exponentialRampToValueAtTime(36, t + 0.24);
+      tg.gain.setValueAtTime(0.0001, t); tg.gain.linearRampToValueAtTime(0.68, t + 0.01); tg.gain.exponentialRampToValueAtTime(0.0006, t + 0.34);
+      thud.connect(tg); tg.connect(this.fxBus); tg.connect(this.reverbIn); thud.start(t); thud.stop(t + 0.38);
+
+      // 2. Sharp crisp glass-snap noise bursts (primary smash + trailing crunch)
+      this._noise(t, 0.14, 3800, 1600, 0.65, 0.9, this.fxBus, 0.55);
+      this._noise(t + 0.02, 0.26, 6200, 2400, 0.42, 1.3, this.fxBus, 0.65);
+      this._noise(t + 0.08, 0.52, 4800, 1800, 0.22, 1.8, this.fxBus, 0.7);
+
+      // 3. 38 cascading crystalline glass-shard resonator pings (realistic glass tinkle!)
+      for (let i = 0; i < 38; i++) {
+        const isEarly = i < 16;
+        const tt = t + (isEarly ? Math.random() * 0.14 : 0.12 + Math.pow(Math.random(), 1.4) * 1.05);
+        const f = 2200 + Math.random() * 6800;
+        const dur = 0.045 + Math.random() * 0.16;
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = i % 3 === 0 ? 'triangle' : 'sine';
+        o.frequency.setValueAtTime(f, tt);
+        o.frequency.exponentialRampToValueAtTime(f * (0.94 + Math.random() * 0.04), tt + dur);
+        const amp = (isEarly ? 0.095 : 0.055) * (0.45 + Math.random() * 0.65);
+        g.gain.setValueAtTime(0.0001, tt);
+        g.gain.linearRampToValueAtTime(amp, tt + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.0003, tt + dur);
+        o.connect(g); g.connect(this.fxBus); g.connect(this.reverbIn);
+        o.start(tt); o.stop(tt + dur + 0.03);
+      }
+    }
   }
 
   window.StarryAudio = { MusicBox, TRACKS };
