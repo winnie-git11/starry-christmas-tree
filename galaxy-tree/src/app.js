@@ -1493,6 +1493,7 @@
     if (handlePlayClick(e.clientX, e.clientY)) return;
     if (fx) {
       const cfg = FXM.showForClick(e.clientX, e.clientY);
+      cfg.pan = clamp((e.clientX / Math.max(1, window.innerWidth)) * 2 - 1, -0.75, 0.75);
       fx.launch(e.clientX, e.clientY, cfg);
     }
   }
@@ -2513,9 +2514,13 @@
       } else { gateOpen = true; coverUnsealed = true; document.body.classList.add('is-started'); }
     }
     fx = new FXM.Fireworks($('#fx'));
-    fx.onLaunch = (cfg) => { if (audio.ctx) audio.sfxLaunch(); };
-    fx.onBurst = (info) => { if (audio.ctx) audio.sfxBurst(1, false); };
-    fx.onCrackle = (lvl) => { if (audio.ctx) audio.sfxCrackle(lvl); };
+    fx.onLaunch = (cfg) => { if (audio.ctx) audio.sfxLaunch(cfg && cfg.pan || 0); };
+    fx.onBurst = (info) => {
+      if (!audio.ctx) return;
+      const pan = info && info.x != null ? clamp((info.x / Math.max(1, window.innerWidth)) * 2 - 1, -0.75, 0.75) : 0;
+      audio.sfxBurst(1, false, { type: info && info.type, pan });
+    };
+    fx.onCrackle = (lvl) => { if (audio.ctx) audio.sfxCrackle(lvl, rnd(-0.45, 0.45)); };
     bindEvents();
     requestAnimationFrame(frame);
     setTimeout(() => {

@@ -83,21 +83,51 @@
       this.reverbIn = ctx.createGain(); this.reverbIn.gain.value = 0.32;
       this.reverbIn.connect(conv); conv.connect(revLP); revLP.connect(wet); wet.connect(this.musicDuck);
 
-      // Separate clean FX Bus (never feeds harsh noise into music reverb!)
-      this.fxBus = ctx.createGain(); this.fxBus.gain.value = 0.72;
+      // Separate clean FX Bus + dedicated outdoor open-sky firework echo (never muddies music!)
+      this.fxBus = ctx.createGain(); this.fxBus.gain.value = 0.78;
       this.fxBus.connect(comp);
 
-      // Pre-filtered smooth noise buffer for atmospheric foley (never raw harsh digital static)
-      const len = Math.floor(ctx.sampleRate * 1.4);
+      const skyConv = ctx.createConvolver(); skyConv.buffer = this._makeOutdoorImpulse(2.6, 2.3);
+      const skyLP = ctx.createBiquadFilter(); skyLP.type = 'lowpass'; skyLP.frequency.value = 950;
+      const skyWet = ctx.createGain(); skyWet.gain.value = 0.42;
+      this.skyReverb = ctx.createGain(); this.skyReverb.gain.value = 0.55;
+      this.skyReverb.connect(skyConv); skyConv.connect(skyLP); skyLP.connect(skyWet); skyWet.connect(comp);
+
+      // Clean white/pink/brown noise buffers for lifelike multi-layered firework acoustics
+      const len = Math.floor(ctx.sampleRate * 2.0);
       const nb = ctx.createBuffer(1, len, ctx.sampleRate);
       const nd = nb.getChannelData(0);
-      let lp = 0;
+      const bb = ctx.createBuffer(1, len, ctx.sampleRate);
+      const bd = bb.getChannelData(0);
+      let lp = 0, br = 0;
       for (let i = 0; i < len; i++) {
-        lp += ((Math.random() * 2 - 1) - lp) * 0.45;
-        nd[i] = lp * 1.45;
+        const w = Math.random() * 2 - 1;
+        lp += (w - lp) * 0.48;
+        nd[i] = lp * 1.4;
+        // Deep smooth brownian rumble for natural open-sky thunder/boom tail
+        br = (br + 0.06 * w) / 1.06;
+        bd[i] = Math.max(-1, Math.min(1, br * 3.4));
       }
       this.noiseBuf = nb;
+      this.brownBuf = bb;
       this.ready = true;
+    }
+
+    /* Warm distant outdoor sky-echo impulse (simulates aerial shell booming across open night air) */
+    _makeOutdoorImpulse(dur, decay) {
+      const ctx = this.ctx, len = Math.floor(ctx.sampleRate * dur), buf = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = buf.getChannelData(ch);
+        let y = 0;
+        for (let i = 0; i < len; i++) {
+          const t = i / len;
+          // Early air-reflection delay (~45ms) + smooth rolling distant decay
+          const env = t < 0.025 ? (t / 0.025) * 0.35 : Math.pow(1 - t, decay) * (0.85 + 0.15 * Math.sin(t * 28 + ch * 1.7));
+          y += ((Math.random() * 2 - 1) * env - y) * 0.14;
+          d[i] = y * 2.4;
+        }
+      }
+      return buf;
     }
 
     /* Velvet-warm low-passed stereo impulse (completely eliminates white-noise static!) */
@@ -208,42 +238,153 @@
       src.start(time, Math.random() * 0.25, dur + 0.04);
     }
 
-    /* ---------- clean, atmospheric firework foley (harmoniously balanced with music!) ---------- */
-    sfxLaunch() {
+    _panDest(panVal) {
+      if (!this.ctx || typeof this.ctx.createStereoPanner !== 'function') return this.fxBus;
+      const p = this.ctx.createStereoPanner();
+      p.pan.value = Math.max(-0.75, Math.min(0.75, panVal || 0));
+      p.connect(this.fxBus);
+      return p;
+    }
+
+    /* ---------- realistic multi-stage aerial firework foley (stereo + shell-typed + music-friendly) ---------- */
+    sfxLaunch(pan) {
       if (!this.ctx) return;
       const now = this.ctx.currentTime;
       if (now - this._lastLaunchAt < 0.14) return;
       this._lastLaunchAt = now;
-      const t = now + 0.01;
-      // Soft velvety ascending air-swish (no harsh siren oscillator!)
-      this._noise(t, 0.44, 620, 1450, 0.036, 2.1, this.fxBus);
+      const t = now + 0.008;
+      const out = this._panDest(pan);
+      // 1. Authentic muffled mortar lift "thoomp" (subtle low air-cannon kick)
+      const th = this.ctx.createOscillator(), tg = this.ctx.createGain();
+      th.type = 'sine';
+      th.frequency.setValueAtTime(102, t);
+      th.frequency.exponentialRampToValueAtTime(42, t + 0.11);
+      tg.gain.setValueAtTime(0.0001, t);
+      tg.gain.linearRampToValueAtTime(0.14, t + 0.012);
+      tg.gain.exponentialRampToValueAtTime(0.0004, t + 0.14);
+      th.connect(tg); tg.connect(out); th.start(t); th.stop(t + 0.16);
+      // 2. Soft airy rising shell trail (filtered silk rush, zero harsh whistle)
+      this._noise(t + 0.02, 0.46, 520, 1280, 0.038, 1.9, out);
     }
-    _crackle(t, dur, level, count) {
+
+    /* Realistic organic dragon-egg / star-sparkle crackle cluster */
+    _crackle(t, dur, level, count, pan) {
+      const ctx = this.ctx; if (!ctx) return;
+      const out = this._panDest(pan);
       for (let i = 0; i < count; i++) {
-        const tt = t + Math.random() * dur, f = 2200 + Math.random() * 2400;
-        this._noise(tt, 0.024 + Math.random() * 0.026, f, f * 0.8, level * (0.35 + Math.random() * 0.65), 4.8, this.fxBus);
+        // Cluster timings naturally like real cascading sparks (more near start, tapering tail)
+        const u = Math.pow(Math.random(), 1.25);
+        const tt = t + u * dur;
+        const f = 1900 + Math.random() * 3400;
+        const popDur = 0.014 + Math.random() * 0.022;
+        const src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 3.2 + Math.random() * 2.8;
+        const g = ctx.createGain();
+        const pk = level * (0.4 + Math.random() * 0.85) * (1 - u * 0.45);
+        g.gain.setValueAtTime(0.0001, tt);
+        g.gain.linearRampToValueAtTime(Math.max(0.0002, pk), tt + 0.0025);
+        g.gain.exponentialRampToValueAtTime(0.0003, tt + popDur);
+        src.connect(bp); bp.connect(g); g.connect(out);
+        if (this.skyReverb) { const rs = ctx.createGain(); rs.gain.value = 0.25; g.connect(rs); rs.connect(this.skyReverb); }
+        src.start(tt, Math.random() * 0.8, popDur + 0.02);
       }
     }
-    sfxBurst(power, soft) {
+
+    sfxBurst(power, soft, info) {
       if (!this.ctx) return;
-      const now = this.ctx.currentTime;
-      if (now - this._lastBurstAt < 0.16) return;
+      const ctx = this.ctx, now = ctx.currentTime;
+      if (now - this._lastBurstAt < 0.14) return;
       this._lastBurstAt = now;
-      this._duckMusic(0.70, 0.28);
-      const t = now + 0.015, k = (soft ? 0.35 : 0.68) * (power || 1);
-      // Warm distant sub-thump (deep & clean, never muddy!)
-      const o = ctxSafe(this.ctx), g = this.ctx.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(78, t); o.frequency.exponentialRampToValueAtTime(34, t + 0.28);
-      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.24 * k, t + 0.016); g.gain.exponentialRampToValueAtTime(0.0004, t + 0.38);
-      o.connect(g); g.connect(this.fxBus); o.start(t); o.stop(t + 0.42);
-      // Soft low-passed distant air bloom
-      this._noise(t, 0.48, 560, 140, 0.18 * k, 0.85, this.fxBus);
-      // Gentle crystalline sparkle crackles
-      this._crackle(t + 0.14, 0.55, 0.042 * k, 6);
+      info = info || {};
+      const type = info.type || 'chrys';
+      const pan = info.pan || 0;
+      const isDeep = type === 'kamuro' || type === 'willow' || type === 'palm';
+      const isSparkle = type === 'strobe' || type === 'snowflake' || type === 'heart' || type === 'star';
+
+      // Smoothly duck background music just enough so the boom feels spacious and never chaotic
+      this._duckMusic(isDeep ? 0.66 : 0.72, isDeep ? 0.38 : 0.26);
+
+      const t = now + 0.012;
+      const k = (soft ? 0.42 : 0.88) * (power || 1);
+      const out = this._panDest(pan);
+
+      // ---- Layer 1: Crisp Concussive Shell Break ("PA!" — tight atmospheric transient) ----
+      const snap = ctx.createOscillator(), sg = ctx.createGain();
+      snap.type = 'triangle';
+      snap.frequency.setValueAtTime(isDeep ? 145 : 195, t);
+      snap.frequency.exponentialRampToValueAtTime(46, t + 0.055);
+      sg.gain.setValueAtTime(0.0001, t);
+      sg.gain.linearRampToValueAtTime(0.32 * k, t + 0.004);
+      sg.gain.exponentialRampToValueAtTime(0.0004, t + 0.075);
+      snap.connect(sg); sg.connect(out); snap.start(t); snap.stop(t + 0.09);
+
+      // Sharp pressurized air-crack burst (gives authentic "bang" clarity!)
+      const crackSrc = ctx.createBufferSource(); crackSrc.buffer = this.noiseBuf;
+      const crackBP = ctx.createBiquadFilter(); crackBP.type = 'bandpass';
+      crackBP.frequency.setValueAtTime(isSparkle ? 1850 : 1250, t);
+      crackBP.frequency.exponentialRampToValueAtTime(280, t + 0.09);
+      crackBP.Q.value = 0.8;
+      const crackG = ctx.createGain();
+      crackG.gain.setValueAtTime(0.0001, t);
+      crackG.gain.linearRampToValueAtTime(0.42 * k, t + 0.004);
+      crackG.gain.exponentialRampToValueAtTime(0.0004, t + 0.11);
+      crackSrc.connect(crackBP); crackBP.connect(crackG); crackG.connect(out);
+      if (this.skyReverb) crackG.connect(this.skyReverb);
+      crackSrc.start(t, Math.random() * 0.5, 0.14);
+
+      // ---- Layer 2: Deep Chest-Resonant Aerial Boom + Open-Sky Rolling Thunder Tail ----
+      const sub = ctx.createOscillator(), subG = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(isDeep ? 64 : 74, t);
+      sub.frequency.exponentialRampToValueAtTime(27, t + (isDeep ? 0.44 : 0.32));
+      subG.gain.setValueAtTime(0.0001, t);
+      subG.gain.linearRampToValueAtTime((isDeep ? 0.44 : 0.34) * k, t + 0.014);
+      subG.gain.exponentialRampToValueAtTime(0.0004, t + (isDeep ? 0.54 : 0.40));
+      sub.connect(subG); subG.connect(out); sub.start(t); sub.stop(t + 0.58);
+
+      // Rolling open-sky brown-noise boom body (sounds like real outdoor aerial echo!)
+      const rSrc = ctx.createBufferSource(); rSrc.buffer = this.brownBuf;
+      const rLP = ctx.createBiquadFilter(); rLP.type = 'lowpass';
+      rLP.frequency.setValueAtTime(isDeep ? 460 : 380, t);
+      rLP.frequency.exponentialRampToValueAtTime(75, t + (isDeep ? 1.35 : 0.95));
+      const rG = ctx.createGain();
+      rG.gain.setValueAtTime(0.0001, t);
+      rG.gain.linearRampToValueAtTime((isDeep ? 0.48 : 0.36) * k, t + 0.025);
+      rG.gain.exponentialRampToValueAtTime(0.0005, t + (isDeep ? 1.42 : 1.02));
+      rSrc.connect(rLP); rLP.connect(rG); rG.connect(out);
+      if (this.skyReverb) rG.connect(this.skyReverb);
+      rSrc.start(t, Math.random() * 0.4, 1.5);
+
+      // ---- Layer 3: Velvety Star-Spread Air Shimmer ("Shhhh..." as stars fan out) ----
+      const spreadDur = isDeep ? 0.85 : 0.52;
+      const spSrc = ctx.createBufferSource(); spSrc.buffer = this.noiseBuf;
+      const spBP = ctx.createBiquadFilter(); spBP.type = 'bandpass';
+      spBP.frequency.setValueAtTime(2400, t + 0.02);
+      spBP.frequency.exponentialRampToValueAtTime(680, t + spreadDur);
+      spBP.Q.value = 1.1;
+      const spG = ctx.createGain();
+      spG.gain.setValueAtTime(0.0001, t + 0.015);
+      spG.gain.linearRampToValueAtTime(0.11 * k, t + 0.075);
+      spG.gain.exponentialRampToValueAtTime(0.0003, t + spreadDur);
+      spSrc.connect(spBP); spBP.connect(spG); spG.connect(out);
+      spSrc.start(t + 0.015, Math.random() * 0.6, spreadDur + 0.05);
+
+      // ---- Layer 4: Authentic Delayed Burning-Star Crackle & Sizzle Tail ----
+      if (!soft) {
+        const crCount = isDeep ? 18 : (isSparkle ? 20 : 12);
+        const crDur = isDeep ? 1.15 : (isSparkle ? 1.05 : 0.78);
+        const crDelay = isDeep ? 0.28 : 0.22;
+        const crLevel = (isSparkle ? 0.082 : (isDeep ? 0.072 : 0.058)) * k;
+        this._crackle(t + crDelay, crDur, crLevel, crCount, pan);
+      }
     }
-    sfxCrackle(level) {
+    sfxCrackle(level, pan) {
       if (!this.ctx) return;
-      this._crackle(this.ctx.currentTime + 0.02, 0.24, 0.032 * (level || 1), 4);
+      // Crisp secondary split pop for crossettes!
+      const t = this.ctx.currentTime + 0.006;
+      const out = this._panDest(pan || 0);
+      this._noise(t, 0.065, 2400, 720, 0.14 * (level || 1), 1.8, out);
+      this._crackle(t + 0.04, 0.34, 0.052 * (level || 1), 7, pan || 0);
     }
 
     /* ---------- gentle UI & gift opening chimes ---------- */
