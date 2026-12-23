@@ -55,11 +55,11 @@
   const audio = new AUDIO.MusicBox();
   let fx = null;
   let elapsed = 0, lastNow = 0;
-  let gateOpen = false, gateHideT = 0; // the greeting-card gate: the scene & timeline only start after the card is tapped
+  let gateOpen = false, gateHideT = 0, coverUnsealed = false, coverTimer = 0; // two-step gate: 1) deep-pine cover -> 2) cream inner card -> 3) starry tree scene
 
   /* ---------------- DOM refs ---------------- */
   const el = {
-    gate: $('#giftGate'), gateCard: $('#gateCard'), gateTo: $('#gateTo'), gateMsg: $('#gateMsg'), gateFrom: $('#gateFrom'),
+    gate: $('#giftGate'), gateCover: $('#gateCover'), coverTo: $('#coverTo'), gateCard: $('#gateCard'), gateTo: $('#gateTo'), gateMsg: $('#gateMsg'), gateFrom: $('#gateFrom'),
     tools: $('#tools'), hint: $('#hint'), hintText: $('#hintText'),
     btnRehang: $('#btnRehang'), rehangLabel: $('#rehangLabel'), btnCrash: $('#btnCrash'),
     btnSound: $('#btnSound'), soundLabel: $('#soundLabel'), btnWrite: $('#btnWrite'),
@@ -76,6 +76,7 @@
   function updateText() {
     const to = data.to || '你', from = data.from || '我';
     // the recipient's name, the blessing and the sender's signature live on the greeting card (not on the web page itself)
+    if (el.coverTo) el.coverTo.textContent = 'To ' + to;
     if (el.gateTo) el.gateTo.textContent = 'To ' + to;
     if (el.gateMsg) { el.gateMsg.textContent = data.msg || ''; el.gateMsg.style.display = data.msg ? '' : 'none'; }
     if (el.gateFrom) el.gateFrom.textContent = '—— ' + from;
@@ -744,9 +745,9 @@
     camera.aspect = aspect;
     const tanH = Math.tan(FOV * Math.PI / 360);
     const port = aspect < 0.8;
-    const needH = port ? 8.0 : 6.0, needW = port ? 3.0 : 4.2;
+    const needH = port ? 6.85 : 6.0, needW = port ? 3.12 : 4.2;
     dist = Math.max(needH / tanH, needW / (aspect * tanH)) + 1.35;
-    camBaseY = port ? 7.0 : 4.8; camLookY = port ? 6.0 : 4.02;
+    camBaseY = port ? 4.82 : 4.8; camLookY = port ? 3.88 : 4.02;
     camera.near = 0.1; camera.far = 220; camera.updateProjectionMatrix();
     baseCam();
     post.setSize(bw, bh);
@@ -760,15 +761,16 @@
     // ---- stage layout: sleigh rests at the bottom-right of the tree, box sits under the tree centre ----
     layout.port = port;
     if (port) {
-      Object.assign(layout.sleighPark, { fx: 0.70, fy: 0.675, z: 1.0 });
-      Object.assign(layout.sleighStart, { fx: 1.05, fy: 0.93, z: 0.8 });
-      Object.assign(layout.sleighCtrl, { fx: 0.93, fy: 0.79, z: 0.9 });
-      Object.assign(layout.box, { fx: 0.5, fy: 0.812, z: 1.6, size: 1.25 });
-      Object.assign(layout.santaStart, { fx: 0.76, fy: 0.80, z: 1.7, h: 1.25 });
-      Object.assign(layout.santaStand, { fx: 0.625, fy: 0.815, z: 1.7 });
-      Object.assign(layout.sleighAwayCtrl, { fx: 0.47, fy: 0.82, z: 2.25 });
-      Object.assign(layout.sleighAwayEnd, { fx: -0.55, fy: 0.72, z: 1.4 });
-      sleigh.scaleBase = 0.52; sleigh.boxMul = 1.42;
+      // Lifted upward on mobile portrait so tree, gift box, Santa, and sleigh frame cleanly above the bottom edge!
+      Object.assign(layout.sleighPark, { fx: 0.73, fy: 0.595, z: 1.0 });
+      Object.assign(layout.sleighStart, { fx: 1.06, fy: 0.82, z: 0.8 });
+      Object.assign(layout.sleighCtrl, { fx: 0.92, fy: 0.70, z: 0.9 });
+      Object.assign(layout.box, { fx: 0.5, fy: 0.705, z: 1.6, size: 1.18 });
+      Object.assign(layout.santaStart, { fx: 0.76, fy: 0.695, z: 1.7, h: 1.24 });
+      Object.assign(layout.santaStand, { fx: 0.635, fy: 0.708, z: 1.7 });
+      Object.assign(layout.sleighAwayCtrl, { fx: 0.47, fy: 0.72, z: 2.25 });
+      Object.assign(layout.sleighAwayEnd, { fx: -0.55, fy: 0.64, z: 1.4 });
+      sleigh.scaleBase = 0.50; sleigh.boxMul = 1.40;
     } else {
       Object.assign(layout.sleighPark, { fx: w < 1180 ? 0.80 : 0.798, fy: 0.69, z: 1.8 });
       Object.assign(layout.sleighStart, { fx: 1.0, fy: 0.945, z: 1.2 });
@@ -807,7 +809,6 @@
     sleigh.state = 'flying'; sleigh.t0 = elapsed;
     sleighGroup.visible = true;
     santa.startAt = elapsed + sleigh.dur + 0.4;
-    if (audio.ctx) audio.sfxSleigh();
   }
   function setCaravanSanta(on) {
     if (!caravanMesh || caravanHasSanta === on) return;
@@ -837,7 +838,6 @@
     sleigh.state = 'gone';
     sleighGroup.visible = true;
     setCaravanSanta(true);
-    if (audio.ctx) audio.sfxSleigh();
     spawnBubble(window.innerWidth * 0.72, window.innerHeight * 0.62, '抓稳咯！绕圣诞树起飞~ 🛷✨', 2.4);
   }
   function triggerSleighCrash() {
@@ -1022,7 +1022,6 @@
           boxState.theme = Math.floor(Math.random() * BOX_MODAL.length);
           if (placedBox) { placedBox.material.map = placedBoxTex[boxState.theme % placedBoxTex.length]; placedBox.material.needsUpdate = true; }
           emitSparkleAtBox(26);
-          if (audio.ctx) audio.sfxGiftClose();
           showHint('点树上吊线摇落奶蛙 · 戳奶蛙圣诞老人 · 点礼盒拆礼物', 14000);
         }
       } else {
@@ -1389,7 +1388,6 @@
     if (!state.modalOpen || state.modalBusy) return;
     state.modalBusy = true;
     el.modal.classList.add('phase-close');
-    if (audio.ctx) audio.sfxGiftClose();
     setTimeout(() => {
       el.modal.classList.remove('is-open', 'phase-lid', 'phase-card', 'phase-close');
       el.modal.setAttribute('aria-hidden', 'true');
@@ -1423,8 +1421,28 @@
     const running = !!(audio.ctx && audio.ctx.state === 'running' && musicStarted);
     cue.classList.toggle('is-on', !!data.musicOn && !running);
   }
+  function unsealCover() {
+    // Step 1: Dark-to-light "启封" ceremony (~1.05s) — cracks wax seal, floats cover away, rises cream inner card!
+    if (coverUnsealed || gateOpen || !el.gate) return;
+    coverUnsealed = true;
+    el.gate.classList.remove('is-cover');
+    el.gate.classList.add('is-unsealing');
+    unlockAudio(); // softly starts the pure unified Christmas music as the seal opens
+    clearTimeout(coverTimer);
+    coverTimer = setTimeout(() => {
+      if (!el.gate || gateOpen) return;
+      el.gate.classList.remove('is-unsealing');
+      el.gate.classList.add('is-inner');
+      if (el.gateCover) { el.gateCover.setAttribute('aria-hidden', 'true'); el.gateCover.tabIndex = -1; }
+      if (el.gateCard) {
+        el.gateCard.setAttribute('aria-hidden', 'false'); el.gateCard.tabIndex = 0;
+        try { el.gateCard.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+      }
+    }, reduceMotion ? 220 : 1050);
+  }
   function openGate() {
     if (gateOpen) return;
+    if (!coverUnsealed) { unsealCover(); return; }
     gateOpen = true; elapsed = 0; introHintShown = false;
     try { clearTimeout(hintHideT); el.hint.classList.remove('is-on'); } catch (e) { /* ignore */ }
     document.body.classList.add('is-started');
@@ -1433,7 +1451,7 @@
       clearTimeout(gateHideT);
       gateHideT = setTimeout(() => { el.gate.hidden = true; }, reduceMotion ? 260 : 900);
     }
-    unlockAudio(); // the tap on the greeting card is the user gesture that starts the music box
+    unlockAudio();
   }
   function unlockAudio() {
     state.firstGesture = true;
@@ -2476,12 +2494,22 @@
       if (el.gate) el.gate.hidden = true;
       document.body.classList.add('is-started');
     } else {
-      gateOpen = false; elapsed = 0;
+      gateOpen = false; coverUnsealed = false; elapsed = 0;
       if (el.gate) {
-        el.gate.hidden = false; el.gate.classList.remove('is-open'); el.gate.setAttribute('aria-hidden', 'false');
-        if (el.gateCard) el.gateCard.addEventListener('click', openGate);
-        setTimeout(() => { try { if (el.gateCard && !gateOpen) el.gateCard.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 140);
-      } else { gateOpen = true; document.body.classList.add('is-started'); }
+        el.gate.hidden = false;
+        el.gate.classList.remove('is-open', 'is-unsealing', 'is-inner');
+        el.gate.classList.add('is-cover');
+        el.gate.setAttribute('aria-hidden', 'false');
+        if (el.gateCover) {
+          el.gateCover.setAttribute('aria-hidden', 'false'); el.gateCover.tabIndex = 0;
+          el.gateCover.addEventListener('click', unsealCover);
+        }
+        if (el.gateCard) {
+          el.gateCard.setAttribute('aria-hidden', 'true'); el.gateCard.tabIndex = -1;
+          el.gateCard.addEventListener('click', openGate);
+        }
+        setTimeout(() => { try { if (el.gateCover && !coverUnsealed) el.gateCover.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 140);
+      } else { gateOpen = true; coverUnsealed = true; document.body.classList.add('is-started'); }
     }
     fx = new FXM.Fireworks($('#fx'));
     fx.onLaunch = (cfg) => { if (audio.ctx) audio.sfxLaunch(); };
@@ -2518,7 +2546,8 @@
     get finaleInfo() { return { state: finale.state, t0: finale.t0 }; },
     get caravanHasSanta() { return caravanHasSanta; },
     get santaActorVisible() { return !!(santaActor && santaActor.visible); },
-    openGift, closeGift, closeDrawer, openGate,
+    openGift, closeGift, closeDrawer, unsealCover, openGate,
+    get coverUnsealed() { return coverUnsealed; },
     dropOrnament: (i) => { if (naiwaOrnaments[i]) dropOrnament(naiwaOrnaments[i]); },
     rehangAllOrnaments, triggerSleighCrash, startGlassShatter,
     get ornaments() { return naiwaOrnaments.map(o => ({ id: o.id, state: o.state, vis: o.vis, hx: Math.round(o.hx), hy: Math.round(o.hy) })); },
