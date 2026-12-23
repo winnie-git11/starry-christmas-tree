@@ -25,7 +25,7 @@ const DEFAULT_DATA = {
 
 const template = read('src/template.html');
 let css = read('src/style.css');
-css = css.replace('/*__FONT_GV__*/', () => 'data:font/woff2;base64,' + b64('vendor/great-vibes-400.woff2'))
+css = css.replace('/*__FONT_TITLE__*/', () => 'data:font/woff2;base64,' + b64('vendor/berkshire-swash-400.woff2'))
          .replace('/*__FONT_C5__*/', () => 'data:font/woff2;base64,' + b64('vendor/cormorant-500.woff2'))
          .replace('/*__FONT_C6__*/', () => 'data:font/woff2;base64,' + b64('vendor/cormorant-600.woff2'))
          .replace('/*__FONT_C5I__*/', () => 'data:font/woff2;base64,' + b64('vendor/cormorant-500i.woff2'));

@@ -1,7 +1,7 @@
 /* ============================================================
    Starry Christmas · style.css
    ============================================================ */
-@font-face { font-family: "Great Vibes"; font-style: normal; font-weight: 400; font-display: swap; src: url(/*__FONT_GV__*/) format("woff2"); }
+@font-face { font-family: "Berkshire Swash"; font-style: normal; font-weight: 400; font-display: swap; src: url(/*__FONT_TITLE__*/) format("woff2"); }
 @font-face { font-family: "Cormorant Garamond"; font-style: normal; font-weight: 500; font-display: swap; src: url(/*__FONT_C5__*/) format("woff2"); }
 @font-face { font-family: "Cormorant Garamond"; font-style: normal; font-weight: 600; font-display: swap; src: url(/*__FONT_C6__*/) format("woff2"); }
 @font-face { font-family: "Cormorant Garamond"; font-style: italic; font-weight: 500; font-display: swap; src: url(/*__FONT_C5I__*/) format("woff2"); }
@@ -13,7 +13,7 @@
   --ink: #1b2a21;
   --muted: #9a9282;
   --font-display: "Cormorant Garamond", "Didot", "Bodoni MT", "Playfair Display", Georgia, "Times New Roman", serif;
-  --font-script: "Great Vibes", "Snell Roundhand", "Apple Chancery", cursive;
+  --font-script: "Berkshire Swash", "Cormorant Garamond", Georgia, serif;
   --font-cn: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "KaiTi", "STKaiti", "SimSun", serif;
   --font-kai: "Kaiti SC", "STKaiti", "KaiTi", "Songti SC", "SimSun", serif;
   --font-ui: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
@@ -45,20 +45,20 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
   pointer-events: none; width: max-content; max-width: none;
 }
 .hero-script {
-  margin: 0 0 10px -8px; padding: 0 0 .09em 0;
-  font-family: var(--font-script); font-weight: 400; font-size: clamp(54px, 5.9vw, 100px); line-height: 1.02; letter-spacing: .01em; width: max-content;
-  filter: drop-shadow(0 0 26px rgba(255, 200, 120, .24)) drop-shadow(0 4px 3px rgba(0, 0, 0, .55));
+  margin: 0 0 10px -4px; padding: 0 .04em .12em .02em;
+  font-family: var(--font-script); font-weight: 400; font-size: clamp(44px, 4.9vw, 82px); line-height: 1.08; letter-spacing: .028em; width: max-content;
+  filter: drop-shadow(0 0 22px rgba(255, 206, 126, .26)) drop-shadow(0 4px 4px rgba(0, 0, 0, .62));
   white-space: nowrap;
 }
 /* playful bouncing entrance: every letter pops up one after another once the greeting card has been opened */
 .hero-script .ltr {
   display: inline-block; opacity: 0; transform-origin: 50% 88%;
-  background: linear-gradient(180deg, #FFF9EC 0%, #FFE7B8 36%, #EDC077 72%, #C99552 100%);
+  background: linear-gradient(180deg, #FFFDF5 0%, #FFEBC0 34%, #E6B568 68%, #B9823C 100%);
   -webkit-background-clip: text; background-clip: text; color: transparent;
   will-change: transform, opacity;
 }
 body.is-started .hero-script .ltr { animation: ltrPop .74s cubic-bezier(.22, .9, .28, 1.08) var(--d, .1s) both; }
-.hero-script .sp { display: inline-block; width: .24em; }
+.hero-script .sp { display: inline-block; width: .28em; }
 @keyframes ltrPop {
   0% { opacity: 0; transform: translateY(.46em) scale(.28) rotate(calc(var(--r0) * 1deg)); }
   46% { opacity: 1; transform: translateY(-.19em) scale(1.16) rotate(calc(var(--r1) * 1deg)); }
@@ -144,8 +144,8 @@ body.is-started .hero-script .ltr { animation: ltrPop .74s cubic-bezier(.22, .9,
 .gate-corner.br { right: 9px; bottom: 9px; border-left: 0; border-top: 0; border-radius: 0 0 5px 0; }
 .gate-kicker { position: relative; font-family: var(--font-display); font-weight: 600; font-size: 12px; letter-spacing: .42em; text-indent: .42em; text-transform: uppercase; color: #a37b3c; }
 .gate-script {
-  position: relative; margin: 6px 0 0; padding: 0 .06em .08em; font-family: var(--font-script); font-size: clamp(38px, 7.6vw, 56px); line-height: 1.06; white-space: nowrap;
-  background: linear-gradient(180deg, #55775f 0%, #1f3f2f 58%, #12261c 100%);
+  position: relative; margin: 7px 0 2px; padding: 0 .08em .1em; font-family: var(--font-script); font-size: clamp(32px, 6.4vw, 46px); line-height: 1.12; letter-spacing: .02em; white-space: nowrap;
+  background: linear-gradient(180deg, #4f7259 0%, #1d3d2d 56%, #11241a 100%);
   -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 2px 1px rgba(255, 255, 255, .55));
 }
@@ -288,30 +288,33 @@ body.is-started .hero-script .ltr { animation: ltrPop .74s cubic-bezier(.22, .9,
   background: linear-gradient(180deg, var(--r2) 0, var(--r1) 26%, var(--rhi) 48%, var(--r1) 70%, var(--r2) 100%);
   box-shadow: 0 -2px 3px -1.5px rgba(0,0,0,.3), 0 2px 4px -1.5px rgba(0,0,0,.34);
 }
-/* sculpted satin bow: tails behind, loops with inner folds, glowing knot */
-.gbox-bow { position: absolute; left: 50%; top: -42px; width: 112px; height: 58px; transform: translateX(-50%); }
+/* sculpted satin bow: notched tails behind, pinched curved loops with satin sheen, pleated knot */
+.gbox-bow { position: absolute; left: 50%; top: -40px; width: 118px; height: 58px; transform: translateX(-50%); }
 .gbox-bow .tail {
-  position: absolute; top: 26px; width: 17px; height: 34px; border-radius: 2px 2px 9px 9px; text-decoration: none;
-  background: linear-gradient(180deg, var(--r1), var(--r2)); box-shadow: 0 3px 6px rgba(0,0,0,.32), inset 1px 0 0 rgba(255,255,255,.35);
+  position: absolute; top: 26px; width: 17px; height: 38px; text-decoration: none;
+  background: linear-gradient(180deg, var(--rhi) 0%, var(--r1) 38%, var(--r2) 100%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+  filter: drop-shadow(0 3px 5px rgba(0,0,0,.38));
 }
-.gbox-bow .tail.tl { left: 39px; transform: rotate(26deg) skewX(-10deg); transform-origin: 50% 0; }
-.gbox-bow .tail.tr { right: 39px; transform: rotate(-26deg) skewX(10deg); transform-origin: 50% 0; }
+.gbox-bow .tail.tl { left: 38px; transform: rotate(24deg) skewX(-8deg); transform-origin: 50% 0; }
+.gbox-bow .tail.tr { right: 38px; transform: rotate(-24deg) skewX(8deg); transform-origin: 50% 0; }
 .gbox-bow i {
-  position: absolute; top: 11px; width: 47px; height: 34px; border-radius: 52% 48% 50% 50% / 56% 56% 46% 46%;
-  background: linear-gradient(140deg, var(--rhi) 0%, var(--r1) 46%, var(--r2) 100%);
-  box-shadow: inset 0 -4px 7px -3px rgba(0,0,0,.34), inset 0 2px 3px rgba(255,255,255,.45), 0 5px 9px rgba(0,0,0,.36);
+  position: absolute; top: 10px; width: 50px; height: 32px;
+  border-radius: 68% 36% 42% 62% / 58% 66% 40% 52%;
+  background: linear-gradient(148deg, var(--rhi) 0%, var(--r1) 42%, var(--r2) 86%, rgba(88, 54, 16, .92) 100%);
+  box-shadow: inset 0 -5px 8px -2px rgba(42, 20, 4, .45), inset 0 2px 4px rgba(255, 255, 255, .55), 0 5px 10px rgba(0, 0, 0, .4);
 }
 .gbox-bow i::after {
-  content: ""; position: absolute; left: 23%; top: 32%; width: 34%; height: 36%; border-radius: 50%;
-  background: radial-gradient(ellipse at 40% 35%, rgba(74,38,10,.64), rgba(74,38,10,.26) 78%);
-  transform: rotate(-14deg);
+  content: ""; position: absolute; left: 18%; top: 34%; width: 52%; height: 26%; border-radius: 50%;
+  background: linear-gradient(90deg, rgba(64, 34, 8, .55), rgba(64, 34, 8, .12) 68%, transparent);
+  transform: rotate(-10deg);
 }
-.gbox-bow i:first-of-type { left: 3px; transform: rotate(-22deg); }
-.gbox-bow i:last-of-type { right: 3px; transform: rotate(22deg); }
-.gbox-bow i:last-of-type::after { left: 43%; top: 30%; transform: rotate(14deg); }
+.gbox-bow i:first-of-type { left: 4px; transform: rotate(-18deg); }
+.gbox-bow i:last-of-type { right: 4px; transform: rotate(18deg) scaleX(-1); }
 .gbox-bow b {
-  position: absolute; left: 50%; top: 15px; width: 30px; height: 28px; margin-left: -15px; border-radius: 10px;
-  background: radial-gradient(circle at 34% 28%, var(--rhi), var(--r1) 52%, var(--r2)); box-shadow: 0 3px 6px rgba(0,0,0,.4), inset 0 0 0 1px rgba(255,255,255,.28);
+  position: absolute; left: 50%; top: 16px; width: 26px; height: 24px; margin-left: -13px; border-radius: 9px;
+  background: radial-gradient(circle at 34% 26%, var(--rhi), var(--r1) 48%, var(--r2) 92%);
+  box-shadow: 0 3px 7px rgba(0,0,0,.46), inset 0 1px 2px rgba(255,255,255,.55), inset 0 -3px 4px rgba(52, 28, 6, .35);
 }
 .gbox-glow {
   position: absolute; left: 50%; bottom: 10px; width: 300px; height: 270px; margin-left: -150px; border-radius: 50%;
@@ -470,7 +473,7 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
 /* ---------------- responsive ---------------- */
 @media (max-width: 760px) {
   .hero { left: 16px; right: auto; top: 64px; width: auto; max-width: 72vw; text-align: left; padding: 0; }
-  .hero-script { font-size: clamp(38px, 11.2vw, 50px); margin: 0 0 6px -3px; }
+  .hero-script { font-size: clamp(32px, 9.6vw, 44px); margin: 0 0 6px -2px; }
   .music-cue { margin: 6px 0 0 1px; padding: 4px 10px 4px 8px; font-size: 10px; letter-spacing: .08em; }
   .gate { padding: 16px; }
   .gate-card { width: min(400px, 90vw); padding: 26px 22px 22px; }
@@ -491,11 +494,11 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
 }
 @media (max-height: 560px) and (orientation: landscape) {
   .hero { top: 14px; left: 22px; }
-  .hero-script { font-size: 44px; margin-bottom: 4px; }
+  .hero-script { font-size: 38px; margin-bottom: 4px; }
   .gate { padding: 10px; }
   .gate-card { width: min(560px, 74vw); padding: 14px 26px 12px; }
   .gate-kicker { font-size: 10px; }
-  .gate-script { font-size: 36px; margin-top: 2px; }
+  .gate-script { font-size: 30px; margin-top: 2px; }
   .gate-title { font-size: 18px; }
   .gate-orn { margin: 5px 0; }
   .gate-to { font-size: 18px; margin-bottom: 5px; }

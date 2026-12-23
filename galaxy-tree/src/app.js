@@ -88,12 +88,13 @@
    * ============================================================ */
   const FOV = 38;
   const TIERS = [
-    { yLow: 0.0, yHigh: 1.95, Rb: 2.95, Rt: 0.50 },
-    { yLow: 1.55, yHigh: 3.30, Rb: 2.48, Rt: 0.46 },
-    { yLow: 2.90, yHigh: 4.45, Rb: 2.05, Rt: 0.40 },
-    { yLow: 4.05, yHigh: 5.50, Rb: 1.64, Rt: 0.34 },
-    { yLow: 5.15, yHigh: 6.70, Rb: 1.27, Rt: 0.26 },
-    { yLow: 6.35, yHigh: 8.35, Rb: 0.92, Rt: 0.03 }
+    { yLow: 0.0,  yHigh: 1.85, Rb: 3.04, Rt: 0.56 },
+    { yLow: 1.38, yHigh: 3.08, Rb: 2.60, Rt: 0.50 },
+    { yLow: 2.58, yHigh: 4.18, Rb: 2.18, Rt: 0.44 },
+    { yLow: 3.68, yHigh: 5.18, Rb: 1.78, Rt: 0.38 },
+    { yLow: 4.70, yHigh: 6.12, Rb: 1.40, Rt: 0.30 },
+    { yLow: 5.66, yHigh: 7.12, Rb: 1.04, Rt: 0.22 },
+    { yLow: 6.62, yHigh: 8.36, Rb: 0.74, Rt: 0.02 }
   ];
   TIERS.forEach(T => { T.area = (T.Rb + T.Rt) * 0.5 * Math.hypot(T.yHigh - T.yLow, T.Rb - T.Rt); });
   const TIER_SUM = TIERS.reduce((a, T) => a + T.area, 0);
@@ -126,13 +127,13 @@
   // entrance timeline (seconds since page open):
   // 0–2.9s playful title letters (+music) → 2.75s glowing gift box → 3.45s ribbon swirl → 4.8s halo ring → 5.25–8.05s tree grows out of the swirling disc → 7.95s star → 8.55s sleigh departs
   const T = { TITLE_END: 2.9, BOX: 2.75, RIB0: 3.45, RIBDUR: 1.35, RING0: 4.8, RINGDUR: 1.15, TREE0: 5.25, TREE_END: 8.05, STAR: 7.95, SLEIGH: 8.55 };
-  const sleigh = { state: 'wait', startAt: T.SLEIGH, t0: 0, dur: 3.0, scaleBase: 0.86, boxMul: 1.12, p0: null, p1: null, p2: null, emitAcc: 0 };
+  const sleigh = { state: 'wait', startAt: T.SLEIGH, t0: 0, dur: 3.0, scaleBase: 0.86, boxMul: 1.12, p0: null, p1: null, p2: null, emitAcc: 0, gaitPhase: 0.4, runBlend: 1, lastDraw: -1 };
   // interactive gift box (placed under the tree centre by Santa) + Santa actor
   let placedBox = null, placedBoxTex = [], placedBoxBase = { x: 0, y: 0, z: 0 };
   const placedScreen = { x: 0, y: 0, r: 0, full: 0, vis: false };
   const boxState = { present: false, vis: 0, visT: 0, hover: 0, theme: 0, landedAt: 0 };
   let santaActor = null, santaTexCarry = null, santaTexIdle = null;
-  let caravanTexFull = null, caravanTexEmpty = null, caravanHasSanta = true;
+  let caravanCanvas = null, caravanCtx = null, caravanTex = null, caravanHasSanta = true;
   const santa = { startAt: Infinity, t0: 0, active: false, placed: false, texCarry: true, walking: 0.55, walkDur: 2.05, asideDur: 0.5 };
   // finale after the gift is accepted: Santa walks back to the sleigh, boards, and the reindeer pull it away across the front of the tree
   const finale = { state: 'none', t0: 0, backDur: 1.55, awayDur: 4.3, p0: null, p1: null, p2: null };
@@ -148,16 +149,31 @@
   let introHintShown = false, hintHideT = 0;
 
   const COL = {
-    gold: ['#FFD27A', '#FFC266', '#FFE0A6', '#FFB84D', '#FFEBC8'].map(h => new THREE.Color(h)),
-    champagne: ['#FFE9C4', '#FFF1D8', '#FFD9A0'].map(h => new THREE.Color(h)),
-    green: ['#A8E86C', '#79D67C', '#C8F29A', '#57C58B', '#E2F7B0'].map(h => new THREE.Color(h)),
-    white: ['#FFFFFF', '#FFF6E2', '#FFEFD0'].map(h => new THREE.Color(h)),
-    accent: ['#FF8FB5', '#FF6B6B', '#B892FF', '#8FD8FF', '#8EF0D0', '#FFA3D1'].map(h => new THREE.Color(h)),
-    ice: ['#CFE6FF', '#EAF4FF', '#BFD8FF'].map(h => new THREE.Color(h)),
+    gold: ['#FFD580', '#FFC466', '#FFE3AD', '#F6B850', '#FFF0CF'].map(h => new THREE.Color(h)),
+    champagne: ['#FFECD0', '#FFF4DE', '#FFDCA6'].map(h => new THREE.Color(h)),
+    deepGreen: ['#1E7A52', '#2E9A68', '#1A6848', '#3EA874', '#26845A'].map(h => new THREE.Color(h)),
+    green: ['#7AD88A', '#56C47E', '#A8E89C', '#42B078', '#C8F2B0'].map(h => new THREE.Color(h)),
+    white: ['#FFFFFF', '#FFF8E8', '#EEF6FF'].map(h => new THREE.Color(h)),
+    bauble: ['#FF586E', '#FFD47A', '#78C8FF', '#FFF2D6', '#D29CFF', '#FF8AB4'].map(h => new THREE.Color(h)),
+    accent: ['#FF88B0', '#FF686E', '#B892FF', '#8CD8FF', '#8CF0D2', '#FFD68A'].map(h => new THREE.Color(h)),
+    ice: ['#CFE8FF', '#ECF5FF', '#B8D8FF'].map(h => new THREE.Color(h)),
     violet: ['#C9B0FF', '#E6D9FF'].map(h => new THREE.Color(h))
   };
   function pickTier() { let r = Math.random(), acc = 0; for (let i = 0; i < TIERS.length; i++) { acc += TIER_W[i]; if (r <= acc) return i; } return TIERS.length - 1; }
-  function foliageColor() { const r = Math.random(); if (r < 0.33) return pick(COL.gold); if (r < 0.67) return pick(COL.green); if (r < 0.81) return pick(COL.white); return pick(COL.accent); }
+  function foliageColor(isOuter) {
+    const r = Math.random();
+    if (isOuter) {
+      if (r < 0.36) return pick(COL.gold);
+      if (r < 0.62) return pick(COL.green);
+      if (r < 0.80) return pick(COL.champagne);
+      if (r < 0.90) return pick(COL.white);
+      return pick(COL.accent);
+    }
+    if (r < 0.56) return pick(COL.deepGreen);
+    if (r < 0.80) return pick(COL.green);
+    if (r < 0.94) return pick(COL.gold);
+    return pick(COL.champagne);
+  }
 
   class PB {
     constructor() { this.pos = []; this.col = []; this.size = []; this.phase = []; this.speed = []; this.twk = []; this.kind = []; this.start = []; this.delay = []; this.swirl = []; this.n = 0; }
@@ -216,44 +232,66 @@
       vec2 q = gl_PointCoord - 0.5; float d = length(q) * 2.0;
       if (d > 1.0) discard;
       float core = smoothstep(0.46, 0.0, d);
-      float halo = pow(max(0.0, 1.0 - d), 2.6) * 0.5;
-      float inten = core * 0.92 + halo * 0.30;
-      vec3 col = vColor * (0.60 + 0.82 * core);
-      if (vKind > 0.5) {
+      float halo = pow(max(0.0, 1.0 - d), 2.7) * 0.48;
+      float inten = core * 0.90 + halo * 0.28;
+      vec3 col = vColor * (0.62 + 0.80 * core);
+      if (vKind > 1.5) {
+        // Luminous glass ornament bauble: crisp glossy highlight + jewel body + soft aura
+        float body = smoothstep(0.66, 0.36, d);
+        float spec = smoothstep(0.24, 0.0, length(q - vec2(-0.12, -0.14)) * 2.0);
+        inten = body * 0.86 + pow(max(0.0, 1.0 - d), 2.2) * 0.34;
+        col = vColor * (0.72 + 0.48 * body) + vec3(1.0, 0.98, 0.94) * spec * 0.95;
+      } else if (vKind > 0.5) {
+        // Ultra-crisp 4-point diamond star glint + subtle diagonal diffraction
         vec2 a = abs(q);
-        float cross = exp(-a.x * 22.0) * exp(-a.y * 5.2) + exp(-a.y * 22.0) * exp(-a.x * 5.2);
-        inten += cross * 0.60;
-        col += vec3(1.0, 0.95, 0.86) * cross * 0.42;
+        float cross4 = exp(-a.x * 26.0) * exp(-a.y * 5.4) + exp(-a.y * 26.0) * exp(-a.x * 5.4);
+        vec2 qr = vec2(q.x + q.y, q.x - q.y) * 0.7071;
+        vec2 ar = abs(qr);
+        float crossD = (exp(-ar.x * 28.0) * exp(-ar.y * 9.5) + exp(-ar.y * 28.0) * exp(-ar.x * 9.5)) * 0.38;
+        inten += (cross4 + crossD) * 0.62;
+        col += vec3(1.0, 0.96, 0.88) * (cross4 + crossD) * 0.45;
       }
       gl_FragColor = vec4(col * inten * vBright, 1.0);
     }`;
   const SNOW_VS = `
-    uniform float uPxPerWorld;
-    attribute float aSize, aAlpha, aPhase, aKind;
-    varying float vAlpha; varying float vKind;
+    uniform float uPxPerWorld, uTime;
+    attribute float aSize, aAlpha, aPhase, aType, aRot, aRotSpd, aTilt;
+    varying float vAlpha, vType, vRot, vTilt, vDepthWarm;
     void main(){
       vec4 mv = modelViewMatrix * vec4(position, 1.0);
       gl_Position = projectionMatrix * mv;
-      gl_PointSize = clamp(aSize * uPxPerWorld / max(0.1, -mv.z), 1.5, 110.0);
-      vAlpha = aAlpha; vKind = aKind;
+      float depth = max(0.2, -mv.z);
+      gl_PointSize = clamp(aSize * uPxPerWorld / depth, 2.0, 96.0);
+      vAlpha = aAlpha;
+      vType = aType;
+      vRot = aRot + uTime * aRotSpd;
+      // gentle 3D tumbling foreshortening (never flattens completely)
+      vTilt = 0.58 + 0.42 * abs(cos(uTime * aTilt + aPhase));
+      // flakes passing near the warm golden tree catch a subtle champagne tint
+      float nearTree = exp(-dot(position.xz, position.xz) * 0.045) * smoothstep(-0.8, 3.0, position.y) * smoothstep(10.0, 6.0, position.y);
+      vDepthWarm = nearTree;
     }`;
   const SNOW_FS = `
-    varying float vAlpha; varying float vKind;
+    uniform sampler2D tSnow;
+    varying float vAlpha, vType, vRot, vTilt, vDepthWarm;
     void main(){
-      vec2 q = gl_PointCoord - 0.5; float d = length(q) * 2.0;
-      if (d > 1.0) discard;
-      float a;
-      if (vKind < 0.5) {
-        a = pow(max(0.0, 1.0 - d), 1.9) * 0.78 + smoothstep(0.42, 0.0, d) * 0.62;
-      } else {
-        float ang = atan(q.y, q.x);
-        float arms = pow(abs(cos(ang * 3.0)), 22.0) * smoothstep(0.98, 0.78, d) * smoothstep(0.02, 0.12, d);
-        float branch = pow(abs(cos((ang + 0.52) * 3.0)), 26.0) * smoothstep(0.72, 0.55, d) * smoothstep(0.3, 0.42, d);
-        float core = smoothstep(0.3, 0.0, d);
-        a = arms * 0.88 + branch * 0.62 + core * 0.8 + pow(max(0.0, 1.0 - d), 4.0) * 0.16;
-      }
-      a *= vAlpha; if (a < 0.003) discard;
-      gl_FragColor = vec4(vec3(1.0, 0.97, 0.93) * a, 1.0);
+      vec2 q = gl_PointCoord - 0.5;
+      float cs = cos(vRot), sn = sin(vRot);
+      vec2 qr = vec2(q.x * cs - q.y * sn, q.x * sn + q.y * cs);
+      // subtle 3D flutter foreshortening on crystal flakes (types 0,1,2)
+      if (vType < 2.5) qr.y /= max(0.55, vTilt);
+      if (abs(qr.x) > 0.49 || abs(qr.y) > 0.49) discard;
+      float col = mod(vType, 2.0);
+      float row = floor(vType * 0.5);
+      vec2 uv = (qr + 0.5) * 0.5 + vec2(col * 0.5, (1.0 - row) * 0.5);
+      vec4 tex = texture2D(tSnow, uv);
+      float a = tex.a * vAlpha;
+      if (a < 0.008) discard;
+      // Cool crisp moonlight ice-white, gently kissed by warm tree candlelight nearby
+      vec3 coolIce = vec3(0.88, 0.94, 1.0);
+      vec3 warmBounce = vec3(1.0, 0.94, 0.84);
+      vec3 rgb = mix(coolIce, warmBounce, vDepthWarm * 0.55) * (0.88 + 0.12 * tex.r);
+      gl_FragColor = vec4(rgb, a);
     }`;
 
   /* ---------------- particle builders ---------------- */
@@ -266,50 +304,65 @@
     };
     const sample = () => {
       const i = pickTier(), T = TIERS[i];
-      const u = Math.pow(Math.random(), 1.1);
-      const y = T.yLow + u * (T.yHigh - T.yLow);
-      const rSurf = T.Rt + (T.Rb - T.Rt) * Math.pow(1 - u, 0.86);
+      const u = Math.pow(Math.random(), 1.08);
+      const yBase = T.yLow + u * (T.yHigh - T.yLow);
+      const rSurf = T.Rt + (T.Rb - T.Rt) * Math.pow(1 - u, 0.84);
       const th = Math.random() * TAU;
-      const ruf = 1 + (0.026 + 0.05 * Math.pow(1 - u, 2.4)) * Math.sin(th * 7 + u * 5 + i * 1.7) + 0.016 * Math.sin(th * 13 - i * 2.1 + u * 3.2);
-      const q = Math.random(); let rad;
-      if (q < 0.66) rad = rSurf * ruf * (1 + gauss() * 0.030) + gauss() * 0.018;
-      else if (q < 0.93) rad = rSurf * ruf * Math.pow(Math.random(), 0.55) * 0.99;
-      else rad = rSurf * ruf * (1.02 + Math.random() * 0.10);
-      return [Math.cos(th) * rad, y + gauss() * 0.022, Math.sin(th) * rad];
+      // Sculpted drooping spruce-bough fronds (7-9 natural branch lobes per tier!)
+      const nBoughs = 9 - Math.floor(i * 0.45);
+      const boughWave = 0.5 + 0.5 * Math.cos(th * nBoughs + i * 1.45);
+      const ruf = 1 + (0.04 + 0.085 * Math.pow(1 - u, 2.0)) * (boughWave - 0.35) + 0.018 * Math.sin(th * (nBoughs * 2 + 1) - i * 2.1);
+      const q = Math.random(); let rad, isOuter = false;
+      if (q < 0.64) { rad = rSurf * ruf * (1 + gauss() * 0.026) + gauss() * 0.016; isOuter = true; }
+      else if (q < 0.92) { rad = rSurf * ruf * Math.pow(Math.random(), 0.58) * 0.96; isOuter = false; }
+      else { rad = rSurf * ruf * (1.02 + Math.random() * 0.09); isOuter = true; }
+      // Graceful outward bough droop (tips dip softly downward like real evergreen branches)
+      const droop = -0.14 * Math.pow(clamp(rad / Math.max(0.25, T.Rb), 0, 1.1), 1.7) * (1 - u * 0.72) * (0.65 + 0.35 * boughWave);
+      return [Math.cos(th) * rad, Math.max(-0.08, yBase + droop + gauss() * 0.020), Math.sin(th) * rad, isOuter];
     };
     for (let k = 0; k < n; k++) {
       const p = sample();
+      const isOuter = p[3];
       let kind = 0, size, mult, twk, speed, col;
       const r0 = Math.random();
-      if (r0 < 0.008) {
-        kind = Math.random() < 0.4 ? 1 : 0;
-        size = kind ? 0.075 + Math.random() * 0.06 : 0.052 + Math.random() * 0.04;
-        col = Math.random() < 0.6 ? pick(COL.accent) : pick(COL.gold);
-        mult = 1.18; twk = 0.95 + Math.random() * 0.5; speed = 1.3 + Math.random() * 1.8;
+      if (isOuter && r0 < 0.011) {
+        // Luminous jewel-toned glass ornament baubles nestled on outer boughs
+        kind = 2;
+        size = 0.082 + Math.random() * 0.055;
+        col = pick(COL.bauble);
+        mult = 1.05; twk = 0.25 + Math.random() * 0.35; speed = 0.8 + Math.random() * 1.2;
+      } else if (isOuter && r0 < 0.024) {
+        // Crisp 4-point diamond fairy-light sparkles
+        kind = 1;
+        size = 0.068 + Math.random() * 0.055;
+        col = Math.random() < 0.65 ? pick(COL.champagne) : pick(COL.gold);
+        mult = 1.10; twk = 0.85 + Math.random() * 0.5; speed = 1.3 + Math.random() * 2.0;
       } else {
-        col = foliageColor();
-        size = 0.016 + Math.pow(Math.random(), 2.2) * 0.027;
-        if (Math.random() < 0.04) size += 0.016;
-        kind = Math.random() < 0.012 ? 1 : 0;
-        if (kind) { size = 0.060 + Math.random() * 0.05; mult = 1.0; twk = 0.7 + Math.random() * 0.5; }
-        else { mult = 0.60 + Math.random() * 0.42; twk = Math.random() * 0.6 + 0.04; }
-        speed = 0.55 + Math.random() * 1.9;
+        col = foliageColor(isOuter);
+        size = isOuter ? (0.016 + Math.pow(Math.random(), 2.1) * 0.026) : (0.018 + Math.pow(Math.random(), 1.9) * 0.024);
+        if (Math.random() < 0.04) size += 0.014;
+        kind = isOuter && Math.random() < 0.012 ? 1 : 0;
+        if (kind) { size = 0.058 + Math.random() * 0.045; mult = 0.98; twk = 0.7 + Math.random() * 0.5; }
+        else { mult = isOuter ? (0.64 + Math.random() * 0.42) : (0.42 + Math.random() * 0.32); twk = Math.random() * 0.55 + 0.05; }
+        speed = 0.55 + Math.random() * 1.85;
       }
       pb.add(p[0], p[1], p[2], col, size, { kind, mult, twk, speed, start: vortexStart(0.2, 3.5, 0.06, 0.55), swirl: 2.0 + Math.random() * 1.9, delay: clamp(0.08 + 0.80 * clamp(p[1] / 8.35, 0, 1) + rnd(-0.03, 0.03), 0, 0.98) });
     }
-    // spiral garlands wrapping the tree
-    const nG = Math.round(n * 0.08);
+    // Silky draped double-helix champagne-gold & pearl ribbon garlands wrapping the tree
+    const nG = Math.round(n * 0.095);
     for (let k = 0; k < nG; k++) {
-      const g = k % 3, t = 0.02 + Math.random() * 0.96;
-      const y = 0.32 + t * 7.74;
-      const env = treeEnvRadius(y);
-      const th = g * TAU / 3 + t * TAU * 1.92 + 0.3 + gauss() * 0.022;
-      const rad = env * 1.025 + 0.04 + gauss() * 0.03;
-      const spark = Math.random() < 0.17;
-      const col = spark ? pick(COL.white) : (Math.random() < 0.55 ? pick(COL.gold) : (Math.random() < 0.5 ? pick(COL.white) : pick(COL.green)));
-      const size = spark ? 0.060 + Math.random() * 0.05 : 0.022 + Math.random() * 0.02;
-      pb.add(Math.cos(th) * rad, y + gauss() * 0.02, Math.sin(th) * rad, col, size, {
-        kind: spark ? 1 : 0, mult: spark ? 1.02 : 0.88, twk: spark ? 0.6 + Math.random() * 0.5 : 0.25 + Math.random() * 0.4,
+      const g = k % 3, t = 0.015 + Math.random() * 0.965;
+      const yRaw = 0.28 + t * 7.80;
+      const swag = -0.075 * Math.abs(Math.sin(t * TAU * 4.5 + g * 1.1));
+      const y = yRaw + swag;
+      const env = treeEnvRadius(yRaw);
+      const th = g * TAU / 3 + t * TAU * 2.08 + 0.3 + gauss() * 0.018;
+      const rad = env * 1.032 + 0.04 + gauss() * 0.024;
+      const spark = Math.random() < 0.19;
+      const col = spark ? pick(COL.white) : (g === 2 ? (Math.random() < 0.65 ? pick(COL.champagne) : pick(COL.ice)) : (Math.random() < 0.64 ? pick(COL.gold) : pick(COL.champagne)));
+      const size = spark ? 0.058 + Math.random() * 0.048 : 0.020 + Math.random() * 0.018;
+      pb.add(Math.cos(th) * rad, y + gauss() * 0.016, Math.sin(th) * rad, col, size, {
+        kind: spark ? 1 : 0, mult: spark ? 1.02 : 0.88, twk: spark ? 0.65 + Math.random() * 0.5 : 0.25 + Math.random() * 0.4,
         speed: 1 + Math.random() * 1.8, start: vortexStart(1.0, 2.6, 0.1, 0.5), swirl: 2.4 + Math.random() * 1.3, delay: clamp(0.80 + t * 0.19 + rnd(-0.015, 0.015), 0, 0.995)
       });
     }
@@ -383,38 +436,73 @@
 
   function buildSnow(n) {
     flakes = [];
-    const pos = new Float32Array(n * 3), aSize = new Float32Array(n), aAlpha = new Float32Array(n), aPhase = new Float32Array(n), aKind = new Float32Array(n);
+    const pos = new Float32Array(n * 3), aSize = new Float32Array(n), aAlpha = new Float32Array(n);
+    const aPhase = new Float32Array(n), aType = new Float32Array(n), aRot = new Float32Array(n), aRotSpd = new Float32Array(n), aTilt = new Float32Array(n);
     for (let i = 0; i < n; i++) {
-      const crystal = Math.random() < 0.085;
+      const layer = Math.random();
+      let z, type, size, alpha, vy;
+      if (layer < 0.38) {
+        // Far atmospheric flurries (tiny, slow, soft bokeh)
+        z = rnd(-5.8, -1.6); type = Math.random() < 0.72 ? 3 : Math.floor(rnd(3));
+        size = type === 3 ? rnd(0.055, 0.105) : rnd(0.11, 0.17);
+        alpha = rnd(0.24, 0.48); vy = rnd(0.18, 0.36);
+      } else if (layer < 0.84) {
+        // Mid-field crisp realistic dendritic snow crystals (rotating & tumbling gently)
+        z = rnd(-1.6, 2.8); type = Math.random() < 0.62 ? Math.floor(rnd(3)) : 3;
+        size = type === 3 ? rnd(0.07, 0.13) : rnd(0.15, 0.27);
+        alpha = type === 3 ? rnd(0.36, 0.68) : rnd(0.42, 0.76);
+        vy = type === 3 ? rnd(0.28, 0.54) : rnd(0.16, 0.34);
+      } else {
+        // Near-camera foreground shallow-DOF soft bokeh flakes (larger, gentle parallax)
+        z = rnd(2.8, 6.2); type = Math.random() < 0.78 ? 3 : Math.floor(rnd(3));
+        size = type === 3 ? rnd(0.14, 0.26) : rnd(0.20, 0.30);
+        alpha = type === 3 ? rnd(0.18, 0.40) : rnd(0.30, 0.56);
+        vy = rnd(0.34, 0.68);
+      }
       const f = {
-        x: rnd(-11, 11), y: rnd(-3, 10.5), z: rnd(-3.5, 4.8), baseX: 0,
-        vy: crystal ? rnd(0.12, 0.26) : rnd(0.22, 0.62), sway: rnd(0.25, 0.9), swaySpd: rnd(0.25, 0.8), phase: rnd(TAU),
-        size: crystal ? rnd(0.17, 0.27) : rnd(0.04, 0.10), kind: crystal ? 1 : 0, alpha: crystal ? rnd(0.38, 0.6) : rnd(0.35, 0.85)
+        x: rnd(-12.5, 12.5), y: rnd(-3.4, 11.0), z, baseX: 0,
+        vy, vxDrift: rnd(-0.18, -0.05), sway: rnd(0.30, 1.05), swaySpd: rnd(0.28, 0.82), phase: rnd(TAU),
+        size, type, alpha, rot: rnd(TAU), rotSpd: (Math.random() < 0.5 ? -1 : 1) * rnd(0.18, 0.72), tilt: rnd(0.45, 1.25)
       };
       f.baseX = f.x; flakes.push(f);
       pos[i * 3] = f.x; pos[i * 3 + 1] = f.y; pos[i * 3 + 2] = f.z;
-      aSize[i] = f.size; aAlpha[i] = f.alpha; aPhase[i] = f.phase; aKind[i] = f.kind;
+      aSize[i] = f.size; aAlpha[i] = f.alpha; aPhase[i] = f.phase; aType[i] = f.type;
+      aRot[i] = f.rot; aRotSpd[i] = f.rotSpd; aTilt[i] = f.tilt;
     }
     snowGeo = new THREE.BufferGeometry();
     snowGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     snowGeo.setAttribute('aSize', new THREE.BufferAttribute(aSize, 1));
     snowGeo.setAttribute('aAlpha', new THREE.BufferAttribute(aAlpha, 1));
     snowGeo.setAttribute('aPhase', new THREE.BufferAttribute(aPhase, 1));
-    snowGeo.setAttribute('aKind', new THREE.BufferAttribute(aKind, 1));
+    snowGeo.setAttribute('aType', new THREE.BufferAttribute(aType, 1));
+    snowGeo.setAttribute('aRot', new THREE.BufferAttribute(aRot, 1));
+    snowGeo.setAttribute('aRotSpd', new THREE.BufferAttribute(aRotSpd, 1));
+    snowGeo.setAttribute('aTilt', new THREE.BufferAttribute(aTilt, 1));
+    const snowAtlasTex = new THREE.CanvasTexture(SPR.makeSnowAtlasCanvas(512));
+    snowAtlasTex.colorSpace = THREE.SRGBColorSpace;
+    snowAtlasTex.minFilter = THREE.LinearMipmapLinearFilter;
+    snowAtlasTex.magFilter = THREE.LinearFilter;
     snowMat = new THREE.ShaderMaterial({
-      uniforms: { uPxPerWorld: { value: 1000 } }, vertexShader: SNOW_VS, fragmentShader: SNOW_FS,
-      transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor
+      uniforms: { uPxPerWorld: { value: 1000 }, uTime: { value: 0 }, tSnow: { value: snowAtlasTex } },
+      vertexShader: SNOW_VS, fragmentShader: SNOW_FS,
+      transparent: true, depthTest: false, depthWrite: false, blending: THREE.NormalBlending
     });
     snowPts = new THREE.Points(snowGeo, snowMat);
     snowPts.frustumCulled = false; snowPts.renderOrder = 50; scene.add(snowPts);
   }
   function updateSnow(dt) {
     if (!snowGeo) return;
+    if (snowMat) snowMat.uniforms.uTime.value = elapsed;
     const pos = snowGeo.attributes.position.array;
+    const gust = Math.sin(elapsed * 0.24) * 0.22 + Math.sin(elapsed * 0.63 + 1.4) * 0.09;
     for (let i = 0; i < flakes.length; i++) {
       const f = flakes[i];
-      f.y -= f.vy * dt; f.x = f.baseX + Math.sin(elapsed * f.swaySpd + f.phase) * f.sway;
-      if (f.y < -3.2) { f.y = 10.6 + Math.random() * 0.6; f.baseX = rnd(-11, 11); }
+      f.y -= f.vy * dt;
+      f.baseX += (f.vxDrift + gust * 0.45) * dt;
+      f.x = f.baseX + Math.sin(elapsed * f.swaySpd + f.phase) * f.sway + Math.cos(elapsed * f.swaySpd * 1.7 + f.phase * 1.3) * f.sway * 0.22;
+      if (f.y < -3.4) { f.y = 10.8 + Math.random() * 0.8; f.baseX = rnd(-12.5, 13.5); }
+      if (f.baseX < -13.5) f.baseX += 27.0;
+      else if (f.baseX > 13.5) f.baseX -= 27.0;
       pos[i * 3] = f.x; pos[i * 3 + 1] = f.y; pos[i * 3 + 2] = f.z;
     }
     snowGeo.attributes.position.needsUpdate = true;
@@ -459,8 +547,8 @@
     const compMat = new THREE.ShaderMaterial({
       uniforms: {
         tScene: { value: null }, tA: { value: null }, tB: { value: null }, tC: { value: null },
-        uTime: { value: 0 }, uExposure: { value: 1.02 }, uA: { value: 0.19 }, uB: { value: 0.22 }, uC: { value: 0.24 },
-        uGrain: { value: 0.015 }, uVig: { value: 0.6 }, uSat: { value: 1.14 }
+        uTime: { value: 0 }, uExposure: { value: 1.00 }, uA: { value: 0.16 }, uB: { value: 0.19 }, uC: { value: 0.20 },
+        uGrain: { value: 0.014 }, uVig: { value: 0.6 }, uSat: { value: 1.15 }
       },
       vertexShader: POST_VS,
       fragmentShader: `varying vec2 vUv; uniform sampler2D tScene, tA, tB, tC;
@@ -541,9 +629,9 @@
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 200);
 
-    const counts = state.tier === 'high' ? { foliage: 56000, galaxy: 32000, dust: 5200, snow: 230 }
-      : state.tier === 'mid' ? { foliage: 34000, galaxy: 19000, dust: 3400, snow: 150 }
-        : { foliage: 19000, galaxy: 10500, dust: 1900, snow: 95 };
+    const counts = state.tier === 'high' ? { foliage: 58000, galaxy: 32000, dust: 5200, snow: 320 }
+      : state.tier === 'mid' ? { foliage: 36000, galaxy: 19000, dust: 3400, snow: 210 }
+        : { foliage: 20000, galaxy: 10500, dust: 1900, snow: 130 };
     state.counts = counts;
 
     pointsMat = new THREE.ShaderMaterial({
@@ -574,28 +662,29 @@
     galaxyObj = addPoints(buildGalaxy(counts.galaxy), 2);
     treeObj = addPoints(buildFoliage(counts.foliage), 3);
 
-    // star topper
-    const starTex = new THREE.CanvasTexture(SPR.makeStarCanvas(512)); starTex.colorSpace = THREE.SRGBColorSpace;
-    starMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 2.05), new THREE.MeshBasicMaterial({ map: starTex, transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false }));
-    starMesh.position.set(0, 8.56, 0.3); starMesh.renderOrder = 12; scene.add(starMesh);
+    // Refined 8-point Crystal Snowflake & Filigree Lantern Finial topper (smaller, crisp, restrained warm glow)
+    const starTex = new THREE.CanvasTexture(SPR.makeTopperCanvas(512)); starTex.colorSpace = THREE.SRGBColorSpace;
+    starMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.26, 1.26), new THREE.MeshBasicMaterial({ map: starTex, transparent: true, blending: THREE.NormalBlending, depthTest: false, depthWrite: false, toneMapped: false }));
+    starMesh.position.set(0, 8.52, 0.28); starMesh.renderOrder = 12; scene.add(starMesh);
     const raysTex = new THREE.CanvasTexture(SPR.makeRaysCanvas(512)); raysTex.colorSpace = THREE.SRGBColorSpace;
-    starRays = new THREE.Mesh(new THREE.PlaneGeometry(4.3, 4.3), new THREE.MeshBasicMaterial({ map: raysTex, transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0 }));
-    starRays.position.set(0, 8.56, 0.25); starRays.renderOrder = 11; scene.add(starRays);
-    const glowTex = new THREE.CanvasTexture(SPR.makeRadial(256, [[0, 'rgba(255,240,208,.95)'], [0.25, 'rgba(255,208,128,.5)'], [0.6, 'rgba(255,180,90,.12)'], [1, 'rgba(0,0,0,0)']])); glowTex.colorSpace = THREE.SRGBColorSpace;
-    starGlow = new THREE.Mesh(new THREE.PlaneGeometry(3.3, 3.3), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0 }));
-    starGlow.position.set(0, 8.56, 0.22); starGlow.renderOrder = 10; scene.add(starGlow);
+    starRays = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 2.05), new THREE.MeshBasicMaterial({ map: raysTex, transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0 }));
+    starRays.position.set(0, 8.52, 0.24); starRays.renderOrder = 11; scene.add(starRays);
+    const glowTex = new THREE.CanvasTexture(SPR.makeRadial(256, [[0, 'rgba(255,232,182,.78)'], [0.30, 'rgba(246,196,112,.34)'], [0.65, 'rgba(220,156,74,.08)'], [1, 'rgba(0,0,0,0)']])); glowTex.colorSpace = THREE.SRGBColorSpace;
+    starGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.75), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0 }));
+    starGlow.position.set(0, 8.52, 0.22); starGlow.renderOrder = 10; scene.add(starGlow);
 
     // snow
     buildSnow(counts.snow);
 
-    // santa sleigh + decorative cargo boxes (the clickable box is placed under the tree later)
+    // santa sleigh + live animated galloping reindeer caravan + decorative cargo boxes
     const maxAniso2 = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     sleighGroup = new THREE.Group(); sleighGroup.visible = false; scene.add(sleighGroup);
-    const carTex = new THREE.CanvasTexture(SANTA.makeCaravanCanvas(true)); carTex.colorSpace = THREE.SRGBColorSpace; carTex.anisotropy = maxAniso2;
-    caravanTexFull = carTex;
-    caravanTexEmpty = new THREE.CanvasTexture(SANTA.makeCaravanCanvas(false)); caravanTexEmpty.colorSpace = THREE.SRGBColorSpace; caravanTexEmpty.anisotropy = maxAniso2;
+    caravanCanvas = document.createElement('canvas'); caravanCanvas.width = SANTA.ART.W; caravanCanvas.height = SANTA.ART.H;
+    caravanCtx = caravanCanvas.getContext('2d');
+    SANTA.drawCaravanFrame(caravanCtx, { withSanta: true, gaitPhase: sleigh.gaitPhase, runBlend: 1 });
+    caravanTex = new THREE.CanvasTexture(caravanCanvas); caravanTex.colorSpace = THREE.SRGBColorSpace; caravanTex.anisotropy = maxAniso2;
     caravanHasSanta = true;
-    caravanMesh = new THREE.Mesh(new THREE.PlaneGeometry(SANTA.ART.planeW, SANTA.ART.planeH), new THREE.MeshBasicMaterial({ map: carTex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+    caravanMesh = new THREE.Mesh(new THREE.PlaneGeometry(SANTA.ART.planeW, SANTA.ART.planeH), new THREE.MeshBasicMaterial({ map: caravanTex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
     caravanMesh.renderOrder = 30; caravanMesh.frustumCulled = false; sleighGroup.add(caravanMesh);
     const K = SANTA.ART.planeW / SANTA.ART.W; // world units per art pixel
     SANTA.CARGO.forEach((c, i) => {
@@ -714,8 +803,11 @@
   function setCaravanSanta(on) {
     if (!caravanMesh || caravanHasSanta === on) return;
     caravanHasSanta = on;
-    caravanMesh.material.map = on ? caravanTexFull : caravanTexEmpty;
-    caravanMesh.material.needsUpdate = true;
+    if (caravanCtx && caravanTex) {
+      SANTA.drawCaravanFrame(caravanCtx, { withSanta: caravanHasSanta, gaitPhase: sleigh.gaitPhase, runBlend: sleigh.runBlend });
+      caravanTex.needsUpdate = true;
+      sleigh.lastDraw = elapsed;
+    }
   }
   function startFinale() {
     // called once the gift has been accepted: Santa leaves the waving spot and walks back to the sleigh
@@ -773,6 +865,19 @@
     sleighGroup.rotation.z = rz;
     sleighGroup.rotation.x = Math.sin(elapsed * 0.7) * 0.01;
     caravanMesh.material.opacity = op;
+
+    // Live articulated reindeer gallop & physically attached rein/trace animation
+    if (caravanCtx && caravanTex && op > 0.01) {
+      const targetRun = flying ? 1 : 0;
+      sleigh.runBlend += (targetRun - sleigh.runBlend) * Math.min(1, dt * 4.2);
+      sleigh.gaitPhase += dt * lerp(1.5, 9.2, sleigh.runBlend);
+      const minStep = (flying || sleigh.runBlend > 0.04) ? (1 / 30) : (1 / 12);
+      if (sleigh.lastDraw < 0 || (elapsed - sleigh.lastDraw) >= minStep) {
+        SANTA.drawCaravanFrame(caravanCtx, { withSanta: caravanHasSanta, gaitPhase: sleigh.gaitPhase, runBlend: sleigh.runBlend });
+        caravanTex.needsUpdate = true;
+        sleigh.lastDraw = elapsed;
+      }
+    }
     for (let i = 0; i < giftMeshes.length; i++) {
       const m = giftMeshes[i], u = m.userData;
       const s = sleigh.boxMul || 1;
@@ -1540,30 +1645,31 @@
     if (treeObj) { treeObj.rotation.y = elapsed * 0.045; const bs = 1 + Math.sin(elapsed * 0.9) * 0.006; treeObj.scale.set(bs, 1, bs); }
     if (galaxyObj) galaxyObj.rotation.y = elapsed * 0.06;
 
-    // star topper
+    // Refined crystal snowflake-lantern finial topper (tasteful, warm, never blinding)
     if (starMesh) {
       const st = reduceMotion ? 10 : elapsed - T.STAR;
       const appear = spring01(clamp(st / 0.9, 0, 1));
-      const introFlash = st >= 0 ? Math.exp(-Math.pow((st - 0.3) / 0.2, 2)) : 0;
+      const introFlash = st >= 0 ? Math.exp(-Math.pow((st - 0.3) / 0.22, 2)) : 0;
       starT = st;
       starCheer *= Math.exp(-dt * 2.2);
-      const fl = introFlash * 0.8 + starCheer * 0.75;
-      const breath = 1 + 0.04 * Math.sin(elapsed * 1.3);
+      const fl = introFlash * 0.45 + starCheer * 0.40;
+      const breath = 1 + 0.025 * Math.sin(elapsed * 1.2);
       starMesh.visible = appear > 0.002;
-      const ss = (0.35 + 0.65 * appear) * (1 + fl * 0.22) * breath;
+      const ss = (0.45 + 0.55 * appear) * (1 + fl * 0.10) * breath;
       starMesh.scale.set(ss, ss, 1);
-      starMesh.rotation.z = Math.sin(elapsed * 0.5) * 0.10 + (1 - appear) * 0.5;
-      const sb = 1 + fl * 1.4;
-      starMesh.material.color.setRGB(1.08 * sb, 1.02 * sb, 0.88 * sb);
+      // Gentle upright crystalline sway (keeps the finial base cleanly seated on the tree tip)
+      starMesh.rotation.z = Math.sin(elapsed * 0.65) * 0.035 + (1 - appear) * 0.16;
+      const sb = 0.96 + fl * 0.22;
+      starMesh.material.color.setRGB(sb, sb * 0.98, sb * 0.94);
       starRays.visible = appear > 0.002;
-      const rs = (0.85 + 0.15 * appear) * (1 + fl * 0.5) * breath;
+      const rs = (0.85 + 0.15 * appear) * (1 + fl * 0.24) * breath;
       starRays.scale.set(rs, rs, 1);
-      starRays.rotation.z = elapsed * 0.07;
-      starRays.material.opacity = appear * (0.42 + 0.10 * Math.sin(elapsed * 1.2)) + Math.min(0.9, fl * 0.8);
+      starRays.rotation.z = elapsed * 0.05;
+      starRays.material.opacity = appear * (0.16 + 0.05 * Math.sin(elapsed * 1.3)) + Math.min(0.28, fl * 0.28);
       starGlow.visible = appear > 0.002;
-      const gs = (0.9 + 0.1 * appear) * (1 + 0.07 * Math.sin(elapsed * 1.7)) * (1 + fl * 0.9);
+      const gs = (0.88 + 0.12 * appear) * (1 + 0.05 * Math.sin(elapsed * 1.6)) * (1 + fl * 0.35);
       starGlow.scale.set(gs, gs, 1);
-      starGlow.material.opacity = appear * (0.46 + 0.10 * Math.sin(elapsed * 1.5)) + Math.min(0.85, fl * 0.65);
+      starGlow.material.opacity = appear * (0.24 + 0.06 * Math.sin(elapsed * 1.4)) + Math.min(0.32, fl * 0.30);
     }
 
     // snow
