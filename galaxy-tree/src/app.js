@@ -1473,9 +1473,10 @@
     setTimeout(updateMusicCue, 450);
   }
   function syncSoundBtn() {
+    if (!el.btnSound) return;
     el.btnSound.classList.toggle('is-off', !data.musicOn);
     el.btnSound.setAttribute('aria-pressed', String(!!data.musicOn));
-    el.soundLabel.textContent = data.musicOn ? '音乐' : '静音';
+    if (el.soundLabel) el.soundLabel.textContent = data.musicOn ? '音乐' : '静音';
   }
   function handlePointerDown(e) {
     if (e.button !== undefined && e.button !== 0) return;
@@ -1680,7 +1681,7 @@
   const RUDOLPH_QUOTES = [
     '鲁道夫：红鼻子能量已充满🔴✨',
     '叮叮当~ 驯鹿四条腿热身完毕！',
-    '点右上角「撞屏彩蛋」立刻起飞🛷'
+    '收下树下礼盒后立刻绕树起飞🛷'
   ];
 
   function spawnBubble(x, y, text, dur) {
@@ -2315,7 +2316,7 @@
     window.addEventListener('keydown', () => unlockAudio(), true);
     window.addEventListener('touchstart', () => unlockAudio(), { capture: true, passive: true });
 
-    el.btnSound.addEventListener('click', () => {
+    if (el.btnSound) el.btnSound.addEventListener('click', () => {
       data.musicOn = !data.musicOn; el.inMusic.checked = data.musicOn; syncSoundBtn();
       try {
         audio.muted = !data.musicOn;
@@ -2329,7 +2330,7 @@
       updateMusicCue();
       toast(data.musicOn ? '声音已开启' : '已静音', 1400);
     });
-    el.btnWrite.addEventListener('click', openDrawer);
+    if (el.btnWrite) el.btnWrite.addEventListener('click', openDrawer);
     el.drawerClose.addEventListener('click', closeDrawer);
     el.scrim.addEventListener('click', closeDrawer);
     el.btnPreview.addEventListener('click', closeDrawer);
