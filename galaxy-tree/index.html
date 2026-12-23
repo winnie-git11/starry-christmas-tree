@@ -351,19 +351,48 @@ body.is-started .hero-script .ltr { animation: ltrPop .74s cubic-bezier(.22, .9,
 .tool-fun.is-pulse { animation: funPop .45s cubic-bezier(.22, .9, .3, 1.15); }
 @keyframes funPop { 0% { transform: scale(1); } 45% { transform: scale(1.12); border-color: #ffe7a8; } 100% { transform: scale(1); } }
 
-/* ---------------- hint & gift tooltip ---------------- */
+/* ---------------- hint, bottom interactive dock & gift tooltip ---------------- */
 .hint {
-  position: fixed; left: 50%; bottom: clamp(18px, 3.4vh, 34px); z-index: 20; transform: translate(-50%, 10px);
+  position: fixed; left: 50%; bottom: clamp(66px, 9.2vh, 84px); z-index: 20; transform: translate(-50%, 10px);
   opacity: 0; pointer-events: none; display: flex; align-items: center; gap: 9px;
-  padding: 10px 20px 10px 16px; border-radius: 999px; white-space: nowrap;
-  background: rgba(8, 14, 16, .56); border: 1px solid rgba(228, 187, 120, .28);
+  padding: 9px 18px 9px 15px; border-radius: 999px; white-space: nowrap;
+  background: rgba(8, 14, 16, .58); border: 1px solid rgba(228, 187, 120, .28);
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-  color: rgba(244, 234, 213, .92); font-size: 12.5px; letter-spacing: .22em;
+  color: rgba(244, 234, 213, .92); font-size: 12.5px; letter-spacing: .20em;
   transition: opacity .9s ease, transform .9s cubic-bezier(.2, .8, .2, 1);
 }
 .hint.is-on { opacity: 1; transform: translate(-50%, 0); }
 .hint i { width: 6px; height: 6px; border-radius: 50%; background: var(--foil-hi); animation: dotPulse 2.4s ease-in-out infinite; flex: none; }
 @keyframes dotPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 232, 180, .55); opacity: 1; } 50% { box-shadow: 0 0 0 5px rgba(255, 232, 180, 0); opacity: .7; } }
+
+.play-dock {
+  position: fixed; left: 50%; bottom: clamp(16px, 2.8vh, 26px); z-index: 22;
+  transform: translate(-50%, 14px); opacity: 0; pointer-events: none;
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 5px; border-radius: 999px;
+  background: rgba(6, 15, 13, .54); border: 1px solid rgba(228, 187, 120, .24);
+  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, .65);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  transition: opacity .75s ease, transform .75s cubic-bezier(.2, .85, .25, 1);
+}
+.play-dock[hidden] { display: none !important; }
+.play-dock.is-on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.dock-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px;
+  border-radius: 999px; border: 1px solid rgba(228, 187, 120, .38);
+  background: linear-gradient(180deg, rgba(22, 46, 38, .66), rgba(10, 24, 20, .74));
+  color: rgba(248, 238, 214, .95); font-family: var(--font-cn); font-size: 12.5px; letter-spacing: .12em;
+  white-space: nowrap; cursor: pointer;
+  transition: background .24s, border-color .24s, color .24s, transform .18s, box-shadow .24s;
+}
+.dock-btn:hover {
+  border-color: rgba(245, 214, 148, .85); color: #fff6dc;
+  background: linear-gradient(180deg, rgba(34, 66, 54, .82), rgba(16, 36, 28, .86));
+  box-shadow: 0 0 18px -4px rgba(240, 200, 120, .38);
+}
+.dock-btn:active { transform: scale(.96); }
+.dock-btn.is-pulse { animation: funPop .45s cubic-bezier(.22, .9, .3, 1.15); }
+.dock-ico { font-size: 14px; line-height: 1; }
 
 .gift-tip {
   position: fixed; z-index: 30; pointer-events: none; opacity: 0; transform: translateY(-6px);
@@ -654,7 +683,9 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
   .tool { height: 34px; padding: 0 11px; font-size: 12px; letter-spacing: .06em; }
   .tool .tool-label { display: none; }
   .tool svg { width: 16px; height: 16px; }
-  .hint { font-size: 11px; letter-spacing: .12em; padding: 9px 14px 9px 11px; bottom: 16px; max-width: 92vw; }
+  .hint { font-size: 11px; letter-spacing: .10em; padding: 8px 13px 8px 10px; bottom: 68px; max-width: 92vw; }
+  .play-dock { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); gap: 8px; padding: 4px; }
+  .dock-btn { height: 34px; padding: 0 13px; font-size: 12px; letter-spacing: .08em; }
   .gift-tip { font-size: 11.5px; }
   .gcard { width: min(318px, 82vw); }
   .gift-modal.phase-card .gcard { top: 46vh; }
@@ -697,7 +728,7 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
 }
 @media print {
   body { background: #fbf8f1 !important; }
-  #gl, #fx, #introFx, #playFx, .vignette, .hero, .tools, .hint, .gift-tip, .gift-modal, .toast, .scrim, .drawer, .gate-cover, .gate-open, .gate-halo, .cover-sparks { display: none !important; }
+  #gl, #fx, #introFx, #playFx, .vignette, .hero, .tools, .hint, .play-dock, .gift-tip, .gift-modal, .toast, .scrim, .drawer, .gate-cover, .gate-open, .gate-halo, .cover-sparks { display: none !important; }
   .gate { position: static !important; background: transparent !important; padding: 0 !important; }
   .gate-card { opacity: 1 !important; visibility: visible !important; transform: none !important; box-shadow: none !important; border: 1px solid #c9a664 !important; background: #fbf7ee !important; }
 }
@@ -774,6 +805,14 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
   </header>
 
   <div class="hint" id="hint"><i></i><span id="hintText">点击任意处放烟花 · 稍后，礼物会送到树下</span></div>
+  <div class="play-dock" id="playDock" aria-label="趣味互动" hidden>
+    <button class="dock-btn" id="btnRehang" type="button" aria-label="奶蛙挂坠互动">
+      <span class="dock-ico" aria-hidden="true">🐸</span><span class="dock-txt" id="rehangLabel">摇落奶蛙</span>
+    </button>
+    <button class="dock-btn" id="btnCrash" type="button" aria-label="鹿车绕树撞屏">
+      <span class="dock-ico" aria-hidden="true">🛷</span><span class="dock-txt" id="crashLabel">鹿车撞屏</span>
+    </button>
+  </div>
   <div class="gift-tip" id="giftTip" aria-hidden="true"><b>✦</b> 点开这份礼物</div>
 
   <div class="gift-modal" id="giftModal" aria-hidden="true">
@@ -4449,7 +4488,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   const el = {
     gate: $('#giftGate'), gateCover: $('#gateCover'), coverTo: $('#coverTo'), gateCard: $('#gateCard'), gateTo: $('#gateTo'), gateMsg: $('#gateMsg'), gateFrom: $('#gateFrom'),
     tools: $('#tools'), hint: $('#hint'), hintText: $('#hintText'),
-    btnRehang: $('#btnRehang'), rehangLabel: $('#rehangLabel'), btnCrash: $('#btnCrash'),
+    playDock: $('#playDock'), btnRehang: $('#btnRehang'), rehangLabel: $('#rehangLabel'), btnCrash: $('#btnCrash'), crashLabel: $('#crashLabel'),
     btnSound: $('#btnSound'), soundLabel: $('#soundLabel'), btnWrite: $('#btnWrite'),
     giftTip: $('#giftTip'), toast: $('#toast'),
     modal: $('#giftModal'), modalBackdrop: $('#giftBackdrop'), gbox: $('#gbox'), gcard: $('#gcard'),
@@ -5870,7 +5909,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     if (e.button !== undefined && e.button !== 0) return;
     if (!gateOpen) return; // the greeting card gate handles its own tap
     const t = e.target;
-    if (t && t.closest && t.closest('.tools,.drawer,.scrim,.gift-modal,.toast')) return;
+    if (t && t.closest && t.closest('.tools,.play-dock,.drawer,.scrim,.gift-modal,.toast')) return;
     if (drawerOpen) return;
     unlockAudio();
     el.hint.classList.remove('is-on');
@@ -5892,14 +5931,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     camParT.y = clamp(1 - (e.clientY / window.innerHeight) * 2, -1, 1);
     lastPointer = elapsed;
     // Interactive fairy-wand stardust ribbon when dragging across the night sky!
-    if ((e.buttons & 1) && !state.modalOpen && !drawerOpen && !(e.target && e.target.closest && e.target.closest('.tools,.drawer,.scrim,.gift-modal'))) {
+    if ((e.buttons & 1) && !state.modalOpen && !drawerOpen && !(e.target && e.target.closest && e.target.closest('.tools,.play-dock,.drawer,.scrim,.gift-modal'))) {
       if (Math.hypot(e.clientX - lastWandX, e.clientY - lastWandY) > 7) {
         addWandSpark(e.clientX, e.clientY);
         lastWandX = e.clientX; lastWandY = e.clientY;
       }
     }
     if (e.pointerType === 'touch') { setHover(false, e); return; }
-    if (e.target && e.target.closest && e.target.closest('.tools,.drawer,.scrim,.gift-modal')) { setHover(false, e); updatePlayHover(-999, -999); return; }
+    if (e.target && e.target.closest && e.target.closest('.tools,.play-dock,.drawer,.scrim,.gift-modal')) { setHover(false, e); updatePlayHover(-999, -999); return; }
     if (state.modalOpen || drawerOpen) { setHover(false, e); updatePlayHover(-999, -999); return; }
     const hb = hitBox(e.clientX, e.clientY);
     setHover(hb, e);
@@ -6126,7 +6165,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   function syncRehangBtn() {
     if (!el.rehangLabel) return;
     const dropped = naiwaOrnaments.filter(o => o.state !== 'hang').length;
-    el.rehangLabel.textContent = dropped >= naiwaOrnaments.length && dropped > 0 ? '重新挂满奶蛙' : (`奶蛙 ${dropped}/${naiwaOrnaments.length}`);
+    if (dropped === 0) el.rehangLabel.textContent = '摇落奶蛙';
+    else el.rehangLabel.textContent = `重挂奶蛙 (${dropped}/${naiwaOrnaments.length})`;
   }
 
   function rehangAllOrnaments() {
@@ -6283,6 +6323,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     shatter.cracks = []; shatter.rings = []; shatter.shards = []; shatter.stars = [];
     camShake = 1.0;
     if (audio.ctx) audio.sfxGlassShatter();
+    if (el.crashLabel) el.crashLabel.textContent = '再撞一次';
     shakeTreeOrnaments(8.0);
     spawnBubble(cx, cy - Math.min(130, H * 0.16), '咚！！奶蛙鹿车把屏幕撞碎啦！💥🐸', 3.4);
 
@@ -6360,11 +6401,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     ctx.clearRect(0, 0, playCv.width, playCv.height);
     if (!gateOpen || !W) return;
 
-    // Reveal fun interactive buttons once the tree is built
+    // Reveal bottom interactive replay dock cleanly once the tree is built
     if (!funToolsShown && uIntro >= 0.96) {
       funToolsShown = true;
-      if (el.btnRehang) el.btnRehang.hidden = false;
-      if (el.btnCrash) el.btnCrash.hidden = false;
+      if (el.playDock) {
+        el.playDock.hidden = false;
+        requestAnimationFrame(() => el.playDock && el.playDock.classList.add('is-on'));
+      }
     }
 
     ctx.save();
@@ -6699,7 +6742,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         if (live.length) dropOrnament(pick(live));
       }
     });
-    if (el.btnCrash) el.btnCrash.addEventListener('click', () => { unlockAudio(); triggerSleighCrash(); });
+    if (el.btnCrash) el.btnCrash.addEventListener('click', () => {
+      unlockAudio();
+      if (el.crashLabel) el.crashLabel.textContent = '再撞一次';
+      el.btnCrash.classList.remove('is-pulse'); void el.btnCrash.offsetWidth; el.btnCrash.classList.add('is-pulse');
+      triggerSleighCrash();
+    });
     // any first gesture anywhere (canvas, buttons, keyboard, touch) unlocks / resumes the music
     window.addEventListener('pointerdown', () => unlockAudio(), true);
     window.addEventListener('keydown', () => unlockAudio(), true);

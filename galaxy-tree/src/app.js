@@ -61,7 +61,7 @@
   const el = {
     gate: $('#giftGate'), gateCover: $('#gateCover'), coverTo: $('#coverTo'), gateCard: $('#gateCard'), gateTo: $('#gateTo'), gateMsg: $('#gateMsg'), gateFrom: $('#gateFrom'),
     tools: $('#tools'), hint: $('#hint'), hintText: $('#hintText'),
-    btnRehang: $('#btnRehang'), rehangLabel: $('#rehangLabel'), btnCrash: $('#btnCrash'),
+    playDock: $('#playDock'), btnRehang: $('#btnRehang'), rehangLabel: $('#rehangLabel'), btnCrash: $('#btnCrash'), crashLabel: $('#crashLabel'),
     btnSound: $('#btnSound'), soundLabel: $('#soundLabel'), btnWrite: $('#btnWrite'),
     giftTip: $('#giftTip'), toast: $('#toast'),
     modal: $('#giftModal'), modalBackdrop: $('#giftBackdrop'), gbox: $('#gbox'), gcard: $('#gcard'),
@@ -1482,7 +1482,7 @@
     if (e.button !== undefined && e.button !== 0) return;
     if (!gateOpen) return; // the greeting card gate handles its own tap
     const t = e.target;
-    if (t && t.closest && t.closest('.tools,.drawer,.scrim,.gift-modal,.toast')) return;
+    if (t && t.closest && t.closest('.tools,.play-dock,.drawer,.scrim,.gift-modal,.toast')) return;
     if (drawerOpen) return;
     unlockAudio();
     el.hint.classList.remove('is-on');
@@ -1504,14 +1504,14 @@
     camParT.y = clamp(1 - (e.clientY / window.innerHeight) * 2, -1, 1);
     lastPointer = elapsed;
     // Interactive fairy-wand stardust ribbon when dragging across the night sky!
-    if ((e.buttons & 1) && !state.modalOpen && !drawerOpen && !(e.target && e.target.closest && e.target.closest('.tools,.drawer,.scrim,.gift-modal'))) {
+    if ((e.buttons & 1) && !state.modalOpen && !drawerOpen && !(e.target && e.target.closest && e.target.closest('.tools,.play-dock,.drawer,.scrim,.gift-modal'))) {
       if (Math.hypot(e.clientX - lastWandX, e.clientY - lastWandY) > 7) {
         addWandSpark(e.clientX, e.clientY);
         lastWandX = e.clientX; lastWandY = e.clientY;
       }
     }
     if (e.pointerType === 'touch') { setHover(false, e); return; }
-    if (e.target && e.target.closest && e.target.closest('.tools,.drawer,.scrim,.gift-modal')) { setHover(false, e); updatePlayHover(-999, -999); return; }
+    if (e.target && e.target.closest && e.target.closest('.tools,.play-dock,.drawer,.scrim,.gift-modal')) { setHover(false, e); updatePlayHover(-999, -999); return; }
     if (state.modalOpen || drawerOpen) { setHover(false, e); updatePlayHover(-999, -999); return; }
     const hb = hitBox(e.clientX, e.clientY);
     setHover(hb, e);
@@ -1738,7 +1738,8 @@
   function syncRehangBtn() {
     if (!el.rehangLabel) return;
     const dropped = naiwaOrnaments.filter(o => o.state !== 'hang').length;
-    el.rehangLabel.textContent = dropped >= naiwaOrnaments.length && dropped > 0 ? '重新挂满奶蛙' : (`奶蛙 ${dropped}/${naiwaOrnaments.length}`);
+    if (dropped === 0) el.rehangLabel.textContent = '摇落奶蛙';
+    else el.rehangLabel.textContent = `重挂奶蛙 (${dropped}/${naiwaOrnaments.length})`;
   }
 
   function rehangAllOrnaments() {
@@ -1895,6 +1896,7 @@
     shatter.cracks = []; shatter.rings = []; shatter.shards = []; shatter.stars = [];
     camShake = 1.0;
     if (audio.ctx) audio.sfxGlassShatter();
+    if (el.crashLabel) el.crashLabel.textContent = '再撞一次';
     shakeTreeOrnaments(8.0);
     spawnBubble(cx, cy - Math.min(130, H * 0.16), '咚！！奶蛙鹿车把屏幕撞碎啦！💥🐸', 3.4);
 
@@ -1972,11 +1974,13 @@
     ctx.clearRect(0, 0, playCv.width, playCv.height);
     if (!gateOpen || !W) return;
 
-    // Reveal fun interactive buttons once the tree is built
+    // Reveal bottom interactive replay dock cleanly once the tree is built
     if (!funToolsShown && uIntro >= 0.96) {
       funToolsShown = true;
-      if (el.btnRehang) el.btnRehang.hidden = false;
-      if (el.btnCrash) el.btnCrash.hidden = false;
+      if (el.playDock) {
+        el.playDock.hidden = false;
+        requestAnimationFrame(() => el.playDock && el.playDock.classList.add('is-on'));
+      }
     }
 
     ctx.save();
@@ -2311,7 +2315,12 @@
         if (live.length) dropOrnament(pick(live));
       }
     });
-    if (el.btnCrash) el.btnCrash.addEventListener('click', () => { unlockAudio(); triggerSleighCrash(); });
+    if (el.btnCrash) el.btnCrash.addEventListener('click', () => {
+      unlockAudio();
+      if (el.crashLabel) el.crashLabel.textContent = '再撞一次';
+      el.btnCrash.classList.remove('is-pulse'); void el.btnCrash.offsetWidth; el.btnCrash.classList.add('is-pulse');
+      triggerSleighCrash();
+    });
     // any first gesture anywhere (canvas, buttons, keyboard, touch) unlocks / resumes the music
     window.addEventListener('pointerdown', () => unlockAudio(), true);
     window.addEventListener('keydown', () => unlockAudio(), true);
