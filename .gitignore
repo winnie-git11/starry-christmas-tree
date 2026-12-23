@@ -1,0 +1,9 @@
+# local gift exports (never commit personal gift pages)
+exports/
+
+# dependencies / temp
+node_modules/
+tmp/
+*.log
+.DS_Store
+Thumbs.db
