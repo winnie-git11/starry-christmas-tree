@@ -16,7 +16,7 @@ defaultGifts.push({
   id: 'g7',
   name: '2027神秘猫耳惊喜',
   note: '恭喜抽中大“蒋”！喵~ 祝你 2026 平安顺遂，2027 快乐加倍！',
-  data: 'data:image/webp;base64,' + b64('vendor/naiwa/gift_2027_cat.webp')
+  data: 'data:image/gif;base64,' + b64('vendor/naiwa/gift_2027_cat.gif')
 });
 
 const DEFAULT_DATA = {
