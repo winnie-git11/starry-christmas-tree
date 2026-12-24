@@ -67,6 +67,7 @@
     modal: $('#giftModal'), modalBackdrop: $('#giftBackdrop'), gbox: $('#gbox'), gcard: $('#gcard'),
     gcardImg: $('#gcardImg'), gcardName: $('#gcardName'), gcardNote: $('#gcardNote'), gcardFrom: $('#gcardFrom'), gcardBtn: $('#gcardBtn'), gcardSave: $('#gcardSave'), gcardClose: $('#gcardClose'),
     saveSheet: $('#saveSheet'), saveSheetBg: $('#saveSheetBg'), saveImg: $('#saveImg'), saveClose: $('#saveClose'),
+    gcardTip: $('#gcardTip'),
     drawer: $('#drawer'), scrim: $('#scrim'), drawerClose: $('#drawerClose'),
     inTo: $('#inTo'), inFrom: $('#inFrom'), inMsg: $('#inMsg'), msgCount: $('#msgCount'),
     giftList: $('#giftList'), giftCount: $('#giftCount'), giftAdd: $('#giftAdd'), libCats: $('#libCats'), libList: $('#libList'),
@@ -1555,11 +1556,33 @@
     }
   }
 
+  let giftCardAccepted = false;
+  function resetGiftCardState() {
+    giftCardAccepted = false;
+    if (el.modal) el.modal.classList.remove('is-accepted');
+    if (el.gcardBtn) { el.gcardBtn.textContent = '收下礼物'; el.gcardBtn.setAttribute('aria-label', '收下礼物并关闭'); }
+    if (el.gcardTip) el.gcardTip.hidden = true;
+  }
+  // left button: first click accepts the gift but keeps the card open so "保存礼物卡" can still be used;
+  // second click ("完成") closes the card and starts Santa's farewell. × / backdrop / Esc still close directly.
+  function handleGiftAccept() {
+    if (!state.modalOpen || state.modalBusy) return;
+    if (!giftCardAccepted) {
+      giftCardAccepted = true;
+      el.modal.classList.add('is-accepted');
+      if (el.gcardBtn) { el.gcardBtn.textContent = '完成'; el.gcardBtn.setAttribute('aria-label', '完成并关闭礼物卡'); }
+      if (el.gcardTip) el.gcardTip.hidden = false;
+      if (audio.ctx) { try { audio.sfxGift(); } catch (e) { /* ignore */ } }
+      return;
+    }
+    closeGift();
+  }
   function openGift() {
     if (state.modalOpen) return;
     if (!boxState.present || boxState.visT < 0.5 || !placedScreen.vis) return;
     const g = currentSantaGift(); if (!g) { toast('还没有准备礼物，点右上角「写一张卡」添加吧。'); return; }
     state.modalOpen = true; state.modalBusy = true; state.activeGift = g;
+    resetGiftCardState();
     if (el.saveSheet) { el.saveSheet.hidden = true; el.saveSheet.setAttribute('aria-hidden', 'true'); }
     const ti = boxState.theme % BOX_MODAL.length, th = BOX_MODAL[ti];
     el.gbox.style.setProperty('--b1', th.b1); el.gbox.style.setProperty('--b2', th.b2);
@@ -1607,6 +1630,7 @@
       el.modal.classList.remove('is-open', 'phase-lid', 'phase-card', 'phase-close');
       el.modal.setAttribute('aria-hidden', 'true');
       state.modalOpen = false; state.modalBusy = false; state.activeGift = null;
+      resetGiftCardState();
       // the gift has been received: the opened box disappears from the front of the tree for good;
       // Santa walks back to the sleigh, climbs in, and the reindeer pull it across the front of the tree and off-screen
       if (boxState.present) {
@@ -3529,7 +3553,7 @@
     el.giftAdd.addEventListener('click', () => ensureGiftInput().click());
 
     // modal
-    el.gcardBtn.addEventListener('click', closeGift);
+    el.gcardBtn.addEventListener('click', handleGiftAccept);
     el.gcardClose.addEventListener('click', closeGift);
     if (el.gcardSave) el.gcardSave.addEventListener('click', saveGiftCard);
     if (el.saveClose) el.saveClose.addEventListener('click', closeSaveSheet);
@@ -3750,6 +3774,7 @@
     get santaActorVisible() { return !!(santaActor && santaActor.visible); },
     openGift, closeGift, closeDrawer, unsealCover, openGate, saveGiftCard, buildGiftCardImage, closeSaveSheet,
     get saveSheetOpen() { return !!(el.saveSheet && !el.saveSheet.hidden); },
+    get giftCardAccepted() { return giftCardAccepted; },
     get coverUnsealed() { return coverUnsealed; },
     dropOrnament: (i) => { if (naiwaOrnaments[i]) dropOrnament(naiwaOrnaments[i]); },
     dropAllOrnaments: () => { naiwaOrnaments.forEach(o => { if (o.state === 'hang') dropOrnament(o); }); },

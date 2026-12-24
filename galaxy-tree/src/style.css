@@ -583,6 +583,9 @@ body.is-started .hero-script.is-dance .ltr { animation: ltrDance .82s cubic-bezi
 .gcard-save:hover { background: #fffdf6; border-color: #a3823f; transform: translateY(-1px); }
 .gcard-save svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .gcard-save:disabled { opacity: .6; cursor: default; transform: none; }
+.gcard-tip { margin-top: 8px; font-family: var(--font-cn); font-size: 11px; line-height: 1.55; letter-spacing: .06em; color: #8a6a35; }
+.gcard-tip[hidden] { display: none; }
+.gift-modal.is-accepted .gcard-save { border-color: #a3823f; background: #fffdf6; box-shadow: 0 0 0 3px rgba(190, 146, 74, .14); }
 /* poster preview sheet: in WeChat / iOS saving works by long-pressing the generated image */
 .save-sheet { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .save-sheet[hidden] { display: none !important; }
@@ -740,6 +743,7 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
   .gcard-kicker { margin-top: 6px; font-size: 14px; }
   .gcard-actions { margin-top: 7px; gap: 6px; }
   .gcard-btn, .gcard-save { height: 32px; padding: 0 6px; font-size: 11.5px; }
+  .gcard-tip { margin-top: 4px; font-size: 10px; }
   .gcard-save svg { width: 12px; height: 12px; }
   .save-sheet-frame img { max-height: 62vh; }
   .save-sheet-body { gap: 8px; }

@@ -591,6 +591,9 @@ body.is-started .hero-script.is-dance .ltr { animation: ltrDance .82s cubic-bezi
 .gcard-save:hover { background: #fffdf6; border-color: #a3823f; transform: translateY(-1px); }
 .gcard-save svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .gcard-save:disabled { opacity: .6; cursor: default; transform: none; }
+.gcard-tip { margin-top: 8px; font-family: var(--font-cn); font-size: 11px; line-height: 1.55; letter-spacing: .06em; color: #8a6a35; }
+.gcard-tip[hidden] { display: none; }
+.gift-modal.is-accepted .gcard-save { border-color: #a3823f; background: #fffdf6; box-shadow: 0 0 0 3px rgba(190, 146, 74, .14); }
 /* poster preview sheet: in WeChat / iOS saving works by long-pressing the generated image */
 .save-sheet { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .save-sheet[hidden] { display: none !important; }
@@ -748,6 +751,7 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
   .gcard-kicker { margin-top: 6px; font-size: 14px; }
   .gcard-actions { margin-top: 7px; gap: 6px; }
   .gcard-btn, .gcard-save { height: 32px; padding: 0 6px; font-size: 11.5px; }
+  .gcard-tip { margin-top: 4px; font-size: 10px; }
   .gcard-save svg { width: 12px; height: 12px; }
   .save-sheet-frame img { max-height: 62vh; }
   .save-sheet-body { gap: 8px; }
@@ -867,6 +871,7 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
           <button class="gcard-btn" id="gcardBtn" type="button">收下礼物</button>
           <button class="gcard-save" id="gcardSave" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10"/><path d="M7.8 10.4L12 14.6l4.2-4.2"/><path d="M5 19.5h14"/></svg>保存礼物卡</button>
         </div>
+        <div class="gcard-tip" id="gcardTip" role="status" hidden>已收下礼物 · 可保存礼物卡，点「完成」继续</div>
       </div>
       <div class="gsparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     </div>
@@ -4877,6 +4882,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     modal: $('#giftModal'), modalBackdrop: $('#giftBackdrop'), gbox: $('#gbox'), gcard: $('#gcard'),
     gcardImg: $('#gcardImg'), gcardName: $('#gcardName'), gcardNote: $('#gcardNote'), gcardFrom: $('#gcardFrom'), gcardBtn: $('#gcardBtn'), gcardSave: $('#gcardSave'), gcardClose: $('#gcardClose'),
     saveSheet: $('#saveSheet'), saveSheetBg: $('#saveSheetBg'), saveImg: $('#saveImg'), saveClose: $('#saveClose'),
+    gcardTip: $('#gcardTip'),
     drawer: $('#drawer'), scrim: $('#scrim'), drawerClose: $('#drawerClose'),
     inTo: $('#inTo'), inFrom: $('#inFrom'), inMsg: $('#inMsg'), msgCount: $('#msgCount'),
     giftList: $('#giftList'), giftCount: $('#giftCount'), giftAdd: $('#giftAdd'), libCats: $('#libCats'), libList: $('#libList'),
@@ -6365,11 +6371,33 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     }
   }
 
+  let giftCardAccepted = false;
+  function resetGiftCardState() {
+    giftCardAccepted = false;
+    if (el.modal) el.modal.classList.remove('is-accepted');
+    if (el.gcardBtn) { el.gcardBtn.textContent = '收下礼物'; el.gcardBtn.setAttribute('aria-label', '收下礼物并关闭'); }
+    if (el.gcardTip) el.gcardTip.hidden = true;
+  }
+  // left button: first click accepts the gift but keeps the card open so "保存礼物卡" can still be used;
+  // second click ("完成") closes the card and starts Santa's farewell. × / backdrop / Esc still close directly.
+  function handleGiftAccept() {
+    if (!state.modalOpen || state.modalBusy) return;
+    if (!giftCardAccepted) {
+      giftCardAccepted = true;
+      el.modal.classList.add('is-accepted');
+      if (el.gcardBtn) { el.gcardBtn.textContent = '完成'; el.gcardBtn.setAttribute('aria-label', '完成并关闭礼物卡'); }
+      if (el.gcardTip) el.gcardTip.hidden = false;
+      if (audio.ctx) { try { audio.sfxGift(); } catch (e) { /* ignore */ } }
+      return;
+    }
+    closeGift();
+  }
   function openGift() {
     if (state.modalOpen) return;
     if (!boxState.present || boxState.visT < 0.5 || !placedScreen.vis) return;
     const g = currentSantaGift(); if (!g) { toast('还没有准备礼物，点右上角「写一张卡」添加吧。'); return; }
     state.modalOpen = true; state.modalBusy = true; state.activeGift = g;
+    resetGiftCardState();
     if (el.saveSheet) { el.saveSheet.hidden = true; el.saveSheet.setAttribute('aria-hidden', 'true'); }
     const ti = boxState.theme % BOX_MODAL.length, th = BOX_MODAL[ti];
     el.gbox.style.setProperty('--b1', th.b1); el.gbox.style.setProperty('--b2', th.b2);
@@ -6417,6 +6445,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       el.modal.classList.remove('is-open', 'phase-lid', 'phase-card', 'phase-close');
       el.modal.setAttribute('aria-hidden', 'true');
       state.modalOpen = false; state.modalBusy = false; state.activeGift = null;
+      resetGiftCardState();
       // the gift has been received: the opened box disappears from the front of the tree for good;
       // Santa walks back to the sleigh, climbs in, and the reindeer pull it across the front of the tree and off-screen
       if (boxState.present) {
@@ -8339,7 +8368,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     el.giftAdd.addEventListener('click', () => ensureGiftInput().click());
 
     // modal
-    el.gcardBtn.addEventListener('click', closeGift);
+    el.gcardBtn.addEventListener('click', handleGiftAccept);
     el.gcardClose.addEventListener('click', closeGift);
     if (el.gcardSave) el.gcardSave.addEventListener('click', saveGiftCard);
     if (el.saveClose) el.saveClose.addEventListener('click', closeSaveSheet);
@@ -8560,6 +8589,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     get santaActorVisible() { return !!(santaActor && santaActor.visible); },
     openGift, closeGift, closeDrawer, unsealCover, openGate, saveGiftCard, buildGiftCardImage, closeSaveSheet,
     get saveSheetOpen() { return !!(el.saveSheet && !el.saveSheet.hidden); },
+    get giftCardAccepted() { return giftCardAccepted; },
     get coverUnsealed() { return coverUnsealed; },
     dropOrnament: (i) => { if (naiwaOrnaments[i]) dropOrnament(naiwaOrnaments[i]); },
     dropAllOrnaments: () => { naiwaOrnaments.forEach(o => { if (o.state === 'hang') dropOrnament(o); }); },
