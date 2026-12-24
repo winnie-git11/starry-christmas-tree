@@ -65,7 +65,8 @@
     btnSound: $('#btnSound'), soundLabel: $('#soundLabel'), btnWrite: $('#btnWrite'),
     giftTip: $('#giftTip'), toast: $('#toast'),
     modal: $('#giftModal'), modalBackdrop: $('#giftBackdrop'), gbox: $('#gbox'), gcard: $('#gcard'),
-    gcardImg: $('#gcardImg'), gcardName: $('#gcardName'), gcardNote: $('#gcardNote'), gcardFrom: $('#gcardFrom'), gcardBtn: $('#gcardBtn'), gcardClose: $('#gcardClose'),
+    gcardImg: $('#gcardImg'), gcardName: $('#gcardName'), gcardNote: $('#gcardNote'), gcardFrom: $('#gcardFrom'), gcardBtn: $('#gcardBtn'), gcardSave: $('#gcardSave'), gcardClose: $('#gcardClose'),
+    saveSheet: $('#saveSheet'), saveSheetBg: $('#saveSheetBg'), saveImg: $('#saveImg'), saveClose: $('#saveClose'),
     drawer: $('#drawer'), scrim: $('#scrim'), drawerClose: $('#drawerClose'),
     inTo: $('#inTo'), inFrom: $('#inFrom'), inMsg: $('#inMsg'), msgCount: $('#msgCount'),
     giftList: $('#giftList'), giftCount: $('#giftCount'), giftAdd: $('#giftAdd'), libCats: $('#libCats'), libList: $('#libList'),
@@ -1342,11 +1343,224 @@
     const p = BOX_MODAL[themeIdx % BOX_MODAL.length].pal[0];
     return p === 'gold' || p === 'champagne' ? '255,224,160' : (p === 'green' ? '180,255,190' : (p === 'blue' ? '170,205,255' : (p === 'purple' ? '230,190,255' : '255,196,214')));
   }
+  /* ---------- save the whole gift card as a keepsake PNG poster ---------- */
+  function cRoundRect(c, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    c.beginPath(); c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  }
+  function posterSpacedWidth(ctx, text, spacing) {
+    const chars = Array.from(String(text));
+    let total = 0; for (const ch of chars) total += ctx.measureText(ch).width;
+    return total + spacing * Math.max(0, chars.length - 1);
+  }
+  function posterSpacedText(ctx, text, cx, y, spacing) {
+    const chars = Array.from(String(text));
+    const widths = chars.map(ch => ctx.measureText(ch).width);
+    let total = widths.reduce((a, b) => a + b, 0) + spacing * Math.max(0, chars.length - 1);
+    let x = cx - total / 2; ctx.textAlign = 'left';
+    for (let i = 0; i < chars.length; i++) { ctx.fillText(chars[i], x, y); x += widths[i] + spacing; }
+    ctx.textAlign = 'center';
+  }
+  function posterWrap(ctx, text, maxWidth) {
+    const lines = [];
+    String(text || '').split(/\r?\n/).forEach(para => {
+      if (!para) { lines.push(''); return; }
+      let line = '';
+      for (const ch of Array.from(para)) {
+        const test = line + ch;
+        if (line && ctx.measureText(test).width > maxWidth) { lines.push(line); line = ch; } else line = test;
+      }
+      lines.push(line);
+    });
+    return lines;
+  }
+  function posterStar(ctx, cx, cy, r, color) {
+    ctx.save(); ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(cx, cy - r);
+    ctx.quadraticCurveTo(cx + r * 0.12, cy - r * 0.12, cx + r, cy);
+    ctx.quadraticCurveTo(cx + r * 0.12, cy + r * 0.12, cx, cy + r);
+    ctx.quadraticCurveTo(cx - r * 0.12, cy + r * 0.12, cx - r, cy);
+    ctx.quadraticCurveTo(cx - r * 0.12, cy - r * 0.12, cx, cy - r);
+    ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+  function dataUrlToBlob(dataUrl) {
+    const parts = dataUrl.split(','); const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/png';
+    const bin = atob(parts[1]); const len = bin.length; const arr = new Uint8Array(len);
+    for (let i = 0; i < len; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  }
+  async function buildGiftCardImage(g) {
+    g = g || state.activeGift || currentSantaGift();
+    if (!g) throw new Error('no gift');
+    try {
+      if (document.fonts && document.fonts.load) {
+        await Promise.allSettled([
+          document.fonts.load('italic 500 38px "Cormorant Garamond"'),
+          document.fonts.load('400 46px "Berkshire Swash"'),
+          document.fonts.load('600 30px "Cormorant Garamond"')
+        ]);
+      }
+    } catch (e) { /* ignore */ }
+    const img = await loadImage(g.data);
+    const W = 900, pad = 54, imgS = W - pad * 2;
+    const fontKai = '"Kaiti SC","STKaiti","KaiTi","Songti SC","SimSun",serif';
+    const fontSong = '"Songti SC","STSong","Noto Serif SC","SimSun",serif';
+    const fontDisp = '"Cormorant Garamond","Didot","Georgia",serif';
+    const fontScript = '"Berkshire Swash","Cormorant Garamond",Georgia,serif';
+    const fromText = '—— ' + (data.from || '我');
+    const name = String(g.name || '一份礼物').slice(0, 12);
+    const note = String(g.note || '').slice(0, 60);
+
+    // measure note wrap with a scratch context
+    const mctx = document.createElement('canvas').getContext('2d');
+    mctx.font = `400 31px ${fontKai}`;
+    const noteLines = note ? posterWrap(mctx, note, imgS - 30) : [];
+    const noteLineH = 55;
+
+    // vertical layout (all y are text middle baselines)
+    const imgTop = pad;
+    const kickerY = imgTop + imgS + 48;
+    const nameY = kickerY + 58;
+    const noteTop = nameY + 30;
+    const noteH = noteLines.length * noteLineH;
+    const fromY = noteTop + noteH + 24;
+    const ornY = fromY + 36;
+    const scriptY = ornY + 54;
+    const subY = scriptY + 44;
+    const H = Math.round(subY + 46 + pad - 6);
+
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const c = cv.getContext('2d');
+
+    // rounded ivory card paper
+    c.save(); cRoundRect(c, 0, 0, W, H, 40); c.clip();
+    const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#fdf8ed'); bg.addColorStop(0.52, '#f6eddb'); bg.addColorStop(1, '#ecdfc6');
+    c.fillStyle = bg; c.fillRect(0, 0, W, H);
+    const hl = c.createRadialGradient(W * 0.5, -H * 0.08, 10, W * 0.5, H * 0.1, H * 0.55);
+    hl.addColorStop(0, 'rgba(255,255,255,.72)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = hl; c.fillRect(0, 0, W, H);
+    // faint paper speckles
+    let seed = 20261225; const rndP = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let i = 0; i < 70; i++) {
+      const x = rndP() * W, y = rndP() * H, r = 1 + rndP() * 2.2;
+      c.fillStyle = i % 3 === 0 ? 'rgba(176,138,74,.10)' : 'rgba(120,90,50,.06)';
+      c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+    }
+    c.restore();
+    // double gold foil border
+    c.save(); c.strokeStyle = 'rgba(160,120,60,.62)'; c.lineWidth = 2.6; cRoundRect(c, 24, 24, W - 48, H - 48, 30); c.stroke();
+    c.strokeStyle = 'rgba(160,120,60,.28)'; c.lineWidth = 1.2; cRoundRect(c, 36, 36, W - 72, H - 72, 22); c.stroke(); c.restore();
+
+    // gift picture (rounded square, cover-cropped)
+    c.save(); c.shadowColor = 'rgba(70,45,15,.30)'; c.shadowBlur = 28; c.shadowOffsetY = 12; cRoundRect(c, imgTop === pad ? pad : pad, imgTop, imgS, imgS, 24); c.fillStyle = '#0c1a22'; c.fill(); c.restore();
+    c.save(); cRoundRect(c, pad, imgTop, imgS, imgS, 24); c.clip();
+    const isSvg = /^data:image\/svg\+xml/i.test(g.data || '');
+    if (isSvg || !img.naturalWidth) {
+      // SVG vector illustrations do not support the 9-arg crop form reliably across browsers: stretch the whole square
+      c.drawImage(img, pad, imgTop, imgS, imgS);
+    } else {
+      const iw = img.naturalWidth, ih = img.naturalHeight, side = Math.min(iw, ih);
+      c.drawImage(img, (iw - side) / 2, (ih - side) / 2, side, side, pad, imgTop, imgS, imgS);
+    }
+    c.restore();
+    c.save(); c.strokeStyle = 'rgba(70,45,20,.26)'; c.lineWidth = 2; cRoundRect(c, pad + 1, imgTop + 1, imgS - 2, imgS - 2, 23); c.stroke(); c.restore();
+
+    // kicker
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `italic 500 38px ${fontDisp}`; c.fillStyle = '#a08048';
+    c.fillText('A gift for you', W / 2, kickerY);
+
+    // gift name (auto-fit + letter spacing)
+    let nameSize = 56, nSp = 4.5;
+    c.font = `700 ${nameSize}px ${fontSong}`;
+    let nw = posterSpacedWidth(c, name, nSp);
+    if (nw > imgS - 24) { const k = (imgS - 24) / nw; nameSize = Math.max(32, Math.floor(nameSize * k)); nSp *= k; c.font = `700 ${nameSize}px ${fontSong}`; }
+    c.fillStyle = '#1b2a22'; posterSpacedText(c, name, W / 2, nameY, nSp);
+
+    // note (wrapped, centered)
+    if (noteLines.length) {
+      c.font = `400 31px ${fontKai}`; c.fillStyle = '#3b4a40';
+      noteLines.forEach((line, i) => c.fillText(line, W / 2, noteTop + i * noteLineH + noteLineH / 2 - 2));
+    }
+    // signature
+    c.font = `400 26px ${fontKai}`; c.fillStyle = '#8b6a35';
+    posterSpacedText(c, fromText, W / 2, fromY, 2.5);
+
+    // ornament divider
+    c.save(); c.strokeStyle = '#b08a4a'; c.lineWidth = 2; c.lineCap = 'round';
+    [[-1, -1], [1, 1]].forEach(([dir]) => {
+      const g2 = c.createLinearGradient(W / 2 + dir * 28, 0, W / 2 + dir * 150, 0);
+      g2.addColorStop(0, 'rgba(176,138,74,.85)'); g2.addColorStop(1, 'rgba(176,138,74,0)');
+      c.strokeStyle = g2; c.beginPath(); c.moveTo(W / 2 + dir * 28, ornY); c.lineTo(W / 2 + dir * 150, ornY); c.stroke();
+    });
+    c.restore();
+    posterStar(c, W / 2, ornY, 11, '#b08a4a');
+    posterStar(c, W / 2 - 24, ornY, 4.5, 'rgba(176,138,74,.85)');
+    posterStar(c, W / 2 + 24, ornY, 4.5, 'rgba(176,138,74,.85)');
+
+    // footer brand: Merry Christmas (deep-pine gradient) + small label
+    c.font = `400 50px ${fontScript}`;
+    let sw = c.measureText('Merry Christmas').width; if (sw > imgS - 80) { /* keep proportional */ }
+    const tg = c.createLinearGradient(0, scriptY - 26, 0, scriptY + 26); tg.addColorStop(0, '#4b7a60'); tg.addColorStop(0.55, '#234c38'); tg.addColorStop(1, '#122a1d');
+    c.fillStyle = tg; c.fillText('Merry Christmas', W / 2, scriptY);
+    c.font = `600 23px ${fontDisp}`; c.fillStyle = '#9a7a44';
+    posterSpacedText(c, '· 星夜圣诞树 ·', W / 2, subY, 5);
+
+    return cv.toDataURL('image/png');
+  }
+  function giftCardFileName(g) {
+    const safe = String((g && g.name) || '礼物').replace(/[\\/:*?"<>|\s]/g, '').slice(0, 16) || '礼物';
+    return '星夜圣诞树-礼物卡-' + safe + '.png';
+  }
+  function closeSaveSheet() {
+    if (!el.saveSheet || el.saveSheet.hidden) return;
+    el.saveSheet.hidden = true;
+    el.saveSheet.setAttribute('aria-hidden', 'true');
+    if (el.saveImg) el.saveImg.removeAttribute('src');
+  }
+  let savingCard = false;
+  async function saveGiftCard() {
+    if (savingCard) return;
+    const g = state.activeGift;
+    if (!g) return;
+    savingCard = true;
+    const btn = el.gcardSave; const oldHtml = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.classList.add('is-busy'); btn.textContent = '生成中…'; }
+    try {
+      const dataUrl = await buildGiftCardImage(g);
+      const fname = giftCardFileName(g);
+      const ua = navigator.userAgent || '';
+      const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const wechat = /MicroMessenger/i.test(ua);
+      if ((wechat || ios) && el.saveSheet && el.saveImg) {
+        // WeChat / iOS: show the generated poster full-screen so it can be saved by long-pressing the image
+        el.saveImg.src = dataUrl; el.saveImg.alt = g.name + ' 礼物卡';
+        el.saveSheet.hidden = false; el.saveSheet.setAttribute('aria-hidden', 'false');
+        try { if (el.saveClose) el.saveClose.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+      } else {
+        const blob = dataUrlToBlob(dataUrl);
+        const obj = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = obj; a.download = fname;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(obj), 5000);
+        toast('礼物卡已保存到本地', 2200);
+      }
+    } catch (err) {
+      console.error('[gift-card] poster failed', err);
+      toast('礼物卡生成失败，请再试一次', 2400);
+    } finally {
+      savingCard = false;
+      if (btn) { btn.disabled = false; btn.classList.remove('is-busy'); btn.innerHTML = oldHtml; }
+    }
+  }
+
   function openGift() {
     if (state.modalOpen) return;
     if (!boxState.present || boxState.visT < 0.5 || !placedScreen.vis) return;
     const g = currentSantaGift(); if (!g) { toast('还没有准备礼物，点右上角「写一张卡」添加吧。'); return; }
     state.modalOpen = true; state.modalBusy = true; state.activeGift = g;
+    if (el.saveSheet) { el.saveSheet.hidden = true; el.saveSheet.setAttribute('aria-hidden', 'true'); }
     const ti = boxState.theme % BOX_MODAL.length, th = BOX_MODAL[ti];
     el.gbox.style.setProperty('--b1', th.b1); el.gbox.style.setProperty('--b2', th.b2);
     el.gbox.style.setProperty('--l1', th.l1); el.gbox.style.setProperty('--l2', th.l2);
@@ -1386,6 +1600,7 @@
   }
   function closeGift() {
     if (!state.modalOpen || state.modalBusy) return;
+    closeSaveSheet();
     state.modalBusy = true;
     el.modal.classList.add('phase-close');
     setTimeout(() => {
@@ -1482,7 +1697,7 @@
     if (e.button !== undefined && e.button !== 0) return;
     if (!gateOpen) return; // the greeting card gate handles its own tap
     const t = e.target;
-    if (t && t.closest && t.closest('.tools,.play-dock,.drawer,.scrim,.gift-modal,.toast')) return;
+    if (t && t.closest && t.closest('.tools,.play-dock,.drawer,.scrim,.gift-modal,.save-sheet,.toast')) return;
     if (drawerOpen) return;
     unlockAudio();
     el.hint.classList.remove('is-on');
@@ -1528,7 +1743,7 @@
       lastWandX = -999; lastWandY = -999; wandDragDist = 0;
     }
     if (e.pointerType === 'touch') { setHover(false, e); return; }
-    if (e.target && e.target.closest && e.target.closest('.tools,.play-dock,.drawer,.scrim,.gift-modal')) { setHover(false, e); updatePlayHover(-999, -999); return; }
+    if (e.target && e.target.closest && e.target.closest('.tools,.play-dock,.drawer,.scrim,.gift-modal,.save-sheet')) { setHover(false, e); updatePlayHover(-999, -999); return; }
     if (state.modalOpen || drawerOpen) { setHover(false, e); updatePlayHover(-999, -999); return; }
     if (giantNaiwa.active) { setHover(false, e); document.body.style.cursor = 'pointer'; return; }
     const hb = hitBox(e.clientX, e.clientY);
@@ -3316,10 +3531,13 @@
     // modal
     el.gcardBtn.addEventListener('click', closeGift);
     el.gcardClose.addEventListener('click', closeGift);
+    if (el.gcardSave) el.gcardSave.addEventListener('click', saveGiftCard);
+    if (el.saveClose) el.saveClose.addEventListener('click', closeSaveSheet);
+    if (el.saveSheetBg) el.saveSheetBg.addEventListener('click', closeSaveSheet);
     el.modalBackdrop.addEventListener('click', closeGift);
     document.addEventListener('keydown', e => {
       if (!gateOpen) return;
-      if (e.key === 'Escape') { if (state.modalOpen) closeGift(); else if (drawerOpen) closeDrawer(); }
+      if (e.key === 'Escape') { if (el.saveSheet && !el.saveSheet.hidden) { closeSaveSheet(); return; } if (state.modalOpen) closeGift(); else if (drawerOpen) closeDrawer(); }
       if ((e.key === 'Enter' || e.key === ' ') && state.modalOpen && !state.modalBusy && document.activeElement === document.body) { e.preventDefault(); closeGift(); }
     });
 
@@ -3530,7 +3748,8 @@
     get finaleInfo() { return { state: finale.state, t0: finale.t0 }; },
     get caravanHasSanta() { return caravanHasSanta; },
     get santaActorVisible() { return !!(santaActor && santaActor.visible); },
-    openGift, closeGift, closeDrawer, unsealCover, openGate,
+    openGift, closeGift, closeDrawer, unsealCover, openGate, saveGiftCard, buildGiftCardImage, closeSaveSheet,
+    get saveSheetOpen() { return !!(el.saveSheet && !el.saveSheet.hidden); },
     get coverUnsealed() { return coverUnsealed; },
     dropOrnament: (i) => { if (naiwaOrnaments[i]) dropOrnament(naiwaOrnaments[i]); },
     dropAllOrnaments: () => { naiwaOrnaments.forEach(o => { if (o.state === 'hang') dropOrnament(o); }); },

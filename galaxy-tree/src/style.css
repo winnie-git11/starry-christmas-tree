@@ -575,8 +575,25 @@ body.is-started .hero-script.is-dance .ltr { animation: ltrDance .82s cubic-bezi
 .gcard-name { font-family: var(--font-cn); font-weight: 700; font-size: 23px; letter-spacing: .2em; margin: 3px 0 6px; color: #1b2a22; }
 .gcard-note { font-family: var(--font-kai); font-size: 14px; line-height: 1.85; color: #3b4a40; padding: 0 8px; }
 .gcard-from { margin-top: 8px; font-size: 11px; letter-spacing: .22em; color: #8b6a35; }
-.gcard-btn { margin-top: 13px; height: 42px; padding: 0 34px; border: none; border-radius: 999px; cursor: pointer; font-family: var(--font-cn); font-size: 13.5px; letter-spacing: .28em; color: #f8e9c8; background: linear-gradient(180deg, #263d30, #15261d); box-shadow: 0 10px 18px -10px rgba(21, 38, 29, .7), inset 0 1px 0 rgba(255, 255, 255, .12); transition: transform .2s, filter .2s; }
+.gcard-actions { margin-top: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 8px; width: 100%; }
+.gcard-btn, .gcard-save { height: 40px; border-radius: 999px; cursor: pointer; font-family: var(--font-cn); display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; transition: transform .2s, filter .2s, background .2s, border-color .2s; }
+.gcard-btn { padding: 0 10px; border: none; font-size: 13px; letter-spacing: .16em; text-indent: .16em; color: #f8e9c8; background: linear-gradient(180deg, #263d30, #15261d); box-shadow: 0 10px 18px -10px rgba(21, 38, 29, .7), inset 0 1px 0 rgba(255, 255, 255, .12); }
 .gcard-btn:hover { transform: translateY(-1px); filter: brightness(1.1); }
+.gcard-save { padding: 0 8px; border: 1px solid rgba(128, 96, 42, .5); background: rgba(255, 252, 244, .5); color: #52401f; font-size: 12.5px; letter-spacing: .04em; }
+.gcard-save:hover { background: #fffdf6; border-color: #a3823f; transform: translateY(-1px); }
+.gcard-save svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.gcard-save:disabled { opacity: .6; cursor: default; transform: none; }
+/* poster preview sheet: in WeChat / iOS saving works by long-pressing the generated image */
+.save-sheet { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.save-sheet[hidden] { display: none !important; }
+.save-sheet-bg { position: absolute; inset: 0; background: rgba(2, 5, 6, .84); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.save-sheet-body { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; max-height: 100%; }
+.save-sheet-frame { display: flex; border-radius: 14px; overflow: hidden; background: #fbf5e8; max-height: 74vh; box-shadow: 0 26px 60px -12px rgba(0, 0, 0, .82), 0 0 0 1px rgba(228, 187, 120, .4), 0 0 60px -16px rgba(255, 206, 132, .45); }
+.save-sheet-frame img { display: block; width: auto; height: auto; max-width: min(84vw, 400px); max-height: 74vh; -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; pointer-events: auto; }
+.save-sheet-hint { font-family: var(--font-cn); font-size: 13.5px; letter-spacing: .14em; color: #f8e7c2; text-align: center; text-shadow: 0 2px 10px rgba(0, 0, 0, .85); }
+.save-sheet-hint b { color: #ffd98e; font-weight: 700; }
+.save-sheet-close { height: 40px; padding: 0 36px; border-radius: 999px; border: 1px solid rgba(228, 187, 120, .55); background: rgba(15, 38, 30, .9); color: #f8e9c8; font-family: var(--font-cn); font-size: 13px; letter-spacing: .24em; cursor: pointer; }
+.save-sheet-close:hover { border-color: var(--foil); color: var(--foil-hi); }
 
 /* ---------------- toast ---------------- */
 .toast {
@@ -689,6 +706,10 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
   .gcard { width: min(318px, 82vw); }
   .gift-modal.phase-card .gcard { top: 46vh; }
   .gcard-name { font-size: 20px; }
+  .gcard-actions { margin-top: 12px; gap: 7px; }
+  .gcard-btn { height: 39px; padding: 0 8px; }
+  .gcard-save { height: 39px; padding: 0 6px; }
+  .save-sheet-frame img { max-width: min(86vw, 360px); max-height: 70vh; }
   .drawer-head { padding: 16px 18px 12px; }
   .drawer-scroll { padding: 14px 18px 8px; }
   .drawer-foot { padding: 12px 18px 14px; }
@@ -717,7 +738,12 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
   .gcard-name { font-size: 18px; margin: 2px 0 3px; }
   .gcard-note { font-size: 12px; line-height: 1.6; }
   .gcard-kicker { margin-top: 6px; font-size: 14px; }
-  .gcard-btn { margin-top: 7px; height: 36px; }
+  .gcard-actions { margin-top: 7px; gap: 6px; }
+  .gcard-btn, .gcard-save { height: 32px; padding: 0 6px; font-size: 11.5px; }
+  .gcard-save svg { width: 12px; height: 12px; }
+  .save-sheet-frame img { max-height: 62vh; }
+  .save-sheet-body { gap: 8px; }
+  .save-sheet-close { height: 34px; padding: 0 28px; font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hint, .gcard, .gbox, .gbox-lid, .gbox-glow, .drawer, .toast, .gate, .gate-card, .gate-cover, .wax-seal, .gate-halo { transition-duration: .2s !important; }

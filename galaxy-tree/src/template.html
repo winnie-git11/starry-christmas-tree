@@ -104,9 +104,22 @@
         <div class="gcard-name" id="gcardName"></div>
         <div class="gcard-note" id="gcardNote"></div>
         <div class="gcard-from" id="gcardFrom"></div>
-        <button class="gcard-btn" id="gcardBtn" type="button">收下礼物</button>
+        <div class="gcard-actions">
+          <button class="gcard-btn" id="gcardBtn" type="button">收下礼物</button>
+          <button class="gcard-save" id="gcardSave" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10"/><path d="M7.8 10.4L12 14.6l4.2-4.2"/><path d="M5 19.5h14"/></svg>保存礼物卡</button>
+        </div>
       </div>
       <div class="gsparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+  </div>
+
+  <!-- full-screen poster preview for saving the whole gift card (WeChat / iOS: long-press the image to save) -->
+  <div class="save-sheet" id="saveSheet" hidden role="dialog" aria-modal="true" aria-label="保存礼物卡">
+    <div class="save-sheet-bg" id="saveSheetBg"></div>
+    <div class="save-sheet-body">
+      <div class="save-sheet-frame"><img id="saveImg" alt="礼物卡"></div>
+      <div class="save-sheet-hint" id="saveHint">长按图片 · <b>保存到相册</b></div>
+      <button class="save-sheet-close" id="saveClose" type="button">完成</button>
     </div>
   </div>
 
