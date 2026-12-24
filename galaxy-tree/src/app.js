@@ -33,24 +33,32 @@
   if (!Array.isArray(data.gifts) || !data.gifts.length) data.gifts = GIFTS.defaultData();
   if (IS_EXPORT) data.exported = true;
 
-  // Per-recipient personalization in the URL hash: #g=<base64url(UTF-8 JSON {t,f,m})>.
-  // The hosted page stays generic; a link from the sender console (editor.html) overrides To / blessing / From.
+  // Per-recipient personalization carried in the URL: ?g=<base64url(UTF-8 JSON {t,f,m})>.
+  // Query string (not only hash) because WeChat's QR scanner / in-app browser can drop the #fragment.
+  // Legacy #g= links are still supported.
+  // The hosted page stays generic; a personalized link overrides To / blessing / From for one recipient.
   function cleanShareText(v, max) {
     return String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
   }
   function readShareCard() {
     try {
-      const raw = (location.hash || '').replace(/^#/, '');
-      if (!raw) return null;
       let payload = '';
-      raw.split('&').forEach(part => {
-        const eq = part.indexOf('=');
-        if (eq < 0) return;
-        const k = part.slice(0, eq).toLowerCase();
-        if (k === 'g' || k === 'gift') payload = part.slice(eq + 1);
-      });
+      const sources = [location.search || '', location.hash || ''];
+      for (let s = 0; s < sources.length && !payload; s++) {
+        const raw = sources[s].replace(/^[?#]/, '');
+        if (!raw) continue;
+        const parts = raw.split('&');
+        for (let i = 0; i < parts.length; i++) {
+          const eq = parts[i].indexOf('=');
+          if (eq < 0) continue;
+          const k = parts[i].slice(0, eq).toLowerCase();
+          if (k === 'g' || k === 'gift') { payload = parts[i].slice(eq + 1); break; }
+        }
+      }
       if (!payload) return null;
-      let b64 = decodeURIComponent(payload).replace(/-/g, '+').replace(/_/g, '/');
+      let rawPayload = payload;
+      try { rawPayload = decodeURIComponent(payload); } catch (e) { /* keep raw */ }
+      let b64 = rawPayload.replace(/ /g, '+').replace(/-/g, '+').replace(/_/g, '/');
       while (b64.length % 4) b64 += '=';
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);

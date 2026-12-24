@@ -339,7 +339,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
         <span>分享页地址（如果换了部署地址，可在这里修改）</span>
         <input id="baseUrl" type="url" spellcheck="false" autocomplete="off">
       </label>
-      <p class="hint">名字、祝福语和署名会编码在链接的 <code>#g=</code> 后面，主页面 HTML 始终保持通用版本，因此新增或修改朋友不需要重新部署。</p>
+      <p class="hint">名字、祝福语和署名会编码在链接的 <code>?g=</code> 后面，主页面 HTML 始终保持通用版本，因此新增或修改朋友不需要重新部署。重新下载一次二维码，确保编码的是最新专属链接。</p>
     </section>
 
     <section class="panel gifts-panel" id="giftsPanel" aria-label="礼物清单">
@@ -2720,7 +2720,7 @@ var qrcode = function() {
   function shareLink(f) {
     var e = effective(f);
     var payload = b64url(JSON.stringify({ v: 1, t: e.to, f: e.from, m: e.msg }));
-    return normBase(baseUrl) + '#g=' + payload;
+    return normBase(baseUrl) + '?g=' + payload;
   }
   function load() {
     try {

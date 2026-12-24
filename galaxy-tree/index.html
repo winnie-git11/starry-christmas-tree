@@ -129,15 +129,6 @@ body.is-started .hero-script.is-dance .ltr { animation: ltrDance .82s cubic-bezi
 /* mobile / in-app WebView tap hardening: the whole card is the hit target, and no child element can swallow a tap */
 .gate-cover, .gate-card { touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .gate-cover > *, .gate-card > * { pointer-events: none; }
-.gate-editor-link {
-  position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: clamp(12px, 2.4vw, 24px); z-index: 7;
-  display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 999px;
-  border: 1px solid rgba(228, 187, 120, .26); background: rgba(6, 18, 15, .55);
-  color: rgba(244, 234, 213, .72); font-family: var(--font-cn); font-size: 11px; letter-spacing: .08em;
-  text-decoration: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
-  transition: color .25s ease, border-color .25s ease, background .25s ease;
-}
-.gate-editor-link:hover { color: #fff0c8; border-color: rgba(228, 187, 120, .55); background: rgba(10, 28, 23, .82); }
 .boot-note {
   position: fixed; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 5;
   display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border-radius: 999px;
@@ -715,8 +706,6 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
 .btn-primary svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .btn-quiet { height: 34px; border: none; background: transparent; color: #6b6252; cursor: pointer; font-family: var(--font-cn); font-size: 12.5px; letter-spacing: .24em; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(107, 98, 82, .4); }
 .btn-quiet:hover { color: #2b382f; }
-.drawer-editor-link { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
-@media (max-width: 760px) { .gate-editor-link { height: 28px; padding: 0 10px; font-size: 10px; letter-spacing: .04em; } }
 
 /* ---------------- responsive ---------------- */
 @media (max-width: 760px) {
@@ -857,7 +846,6 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
       <span class="gate-letter"><span class="gate-msg" id="gateMsg"></span><span class="gate-from" id="gateFrom">—— 圣诞老人</span></span>
       <span class="gate-open"><i>✦</i>轻触贺卡 · 拆开圣诞礼物<i>✦</i></span>
     </button>
-    <a class="gate-editor-link" href="editor.html" target="_blank" rel="noopener">✉ 寄卡台 · 给不同朋友写专属贺卡</a>
   </div>
 
   <!-- tiny pre-boot gate fallback: keeps the cover card tappable even while the large scene bundle is still loading
@@ -1022,7 +1010,6 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
   </div>
   <footer class="drawer-foot">
     <button class="btn-primary" id="btnExport" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 11.5L12 16l4.5-4.5"/><path d="M5 19.5h14"/></svg>寄出这棵树 · 下载礼物文件</button>
-    <a class="btn-quiet drawer-editor-link" href="editor.html" target="_blank" rel="noopener">✉ 寄卡台 · 给不同朋友分别写祝福</a>
     <button class="btn-quiet" id="btnPreview" type="button">回到星夜预览</button>
   </footer>
 </aside>
@@ -4936,24 +4923,32 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   if (!Array.isArray(data.gifts) || !data.gifts.length) data.gifts = GIFTS.defaultData();
   if (IS_EXPORT) data.exported = true;
 
-  // Per-recipient personalization in the URL hash: #g=<base64url(UTF-8 JSON {t,f,m})>.
-  // The hosted page stays generic; a link from the sender console (editor.html) overrides To / blessing / From.
+  // Per-recipient personalization carried in the URL: ?g=<base64url(UTF-8 JSON {t,f,m})>.
+  // Query string (not only hash) because WeChat's QR scanner / in-app browser can drop the #fragment.
+  // Legacy #g= links are still supported.
+  // The hosted page stays generic; a personalized link overrides To / blessing / From for one recipient.
   function cleanShareText(v, max) {
     return String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
   }
   function readShareCard() {
     try {
-      const raw = (location.hash || '').replace(/^#/, '');
-      if (!raw) return null;
       let payload = '';
-      raw.split('&').forEach(part => {
-        const eq = part.indexOf('=');
-        if (eq < 0) return;
-        const k = part.slice(0, eq).toLowerCase();
-        if (k === 'g' || k === 'gift') payload = part.slice(eq + 1);
-      });
+      const sources = [location.search || '', location.hash || ''];
+      for (let s = 0; s < sources.length && !payload; s++) {
+        const raw = sources[s].replace(/^[?#]/, '');
+        if (!raw) continue;
+        const parts = raw.split('&');
+        for (let i = 0; i < parts.length; i++) {
+          const eq = parts[i].indexOf('=');
+          if (eq < 0) continue;
+          const k = parts[i].slice(0, eq).toLowerCase();
+          if (k === 'g' || k === 'gift') { payload = parts[i].slice(eq + 1); break; }
+        }
+      }
       if (!payload) return null;
-      let b64 = decodeURIComponent(payload).replace(/-/g, '+').replace(/_/g, '/');
+      let rawPayload = payload;
+      try { rawPayload = decodeURIComponent(payload); } catch (e) { /* keep raw */ }
+      let b64 = rawPayload.replace(/ /g, '+').replace(/-/g, '+').replace(/_/g, '/');
       while (b64.length % 4) b64 += '=';
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
