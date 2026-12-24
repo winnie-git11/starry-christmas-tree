@@ -25,7 +25,7 @@ const DEFAULT_DATA = {
   from: '圣诞老人',
   msg: '圣诞快乐，愿你被这个世界温柔以待。',
   musicOn: true,
-  track: 'silent-night',
+  track: 'jingle-bells',
   gifts: defaultGifts
 };
 

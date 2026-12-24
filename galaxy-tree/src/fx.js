@@ -27,7 +27,8 @@
   const CHANGE = ['gold', 'champagne', 'crimson', 'pink', 'violet', 'cyan', 'ice', 'mint', 'white', 'amber', 'rose'];
   const TYPES = [
     ['chrys', 18], ['peony', 13], ['kamuro', 13], ['willow', 11], ['ring', 10],
-    ['crossette', 8], ['palm', 7], ['strobe', 8], ['snowflake', 7], ['heart', 6], ['star', 6]
+    ['crossette', 8], ['palm', 7], ['strobe', 8], ['snowflake', 7], ['heart', 6], ['star', 6],
+    ['naiwa', 6], ['tree', 5], ['candy', 5], ['crown', 4]
   ];
   function pickType() {
     let tot = 0; TYPES.forEach(t => tot += t[1]);
@@ -334,6 +335,111 @@
           }
         }
         this._pistil(x, y, base * 0.22, 22, style('champagne'), { glitter: 0.7 });
+      } else if (type === 'naiwa') {
+        // Surprise Katamono: Smiling Santa-Hat Naiwa portrait in the night sky!
+        const base = 315 * sc;
+        const emitPt = (px, py, st, sz, gl) => {
+          const j = 1 + gauss() * 0.008;
+          this._star(x, y, px * base * j, py * base * j, {
+            life: rnd(2.25, 2.75), size: sz || rnd(1.7, 2.3), w: 1.25, trailLen: 5, drag: 2.38, grav: 40,
+            st, fadeStart: 0.48, glitter: gl == null ? 0.45 : gl, gfreq: rnd(18, 28), dust: 0.14 * d, glint: Math.random() < 0.12 ? 1 : 0, alpha0: 1
+          });
+        };
+        const ySt = style('gold'), yAlt = style('amber'), wSt = style('white'), gSt = style('green'), rSt = style('red'), pSt = style('pink');
+        // Plump Naiwa head contour (slightly fuller rosy cheeks)
+        const nHead = Math.round(48 * Math.max(0.7, d));
+        for (let i = 0; i < nHead; i++) {
+          const a = (i / nHead) * TAU;
+          const cheek = Math.sin(a) > 0 ? 1 + 0.12 * Math.sin(a) : 1;
+          emitPt(Math.cos(a) * 0.84 * cheek, Math.sin(a) * 0.72 + 0.08, i % 3 === 0 ? yAlt : ySt, 2.0, 0.38);
+        }
+        // Big expressive emerald-rimmed eyes + gleaming white pupils
+        for (const sx of [-0.33, 0.33]) {
+          for (let i = 0; i < 10; i++) {
+            const a = (i / 10) * TAU;
+            emitPt(sx + Math.cos(a) * 0.13, -0.02 + Math.sin(a) * 0.13, gSt, 1.75, 0.55);
+          }
+          emitPt(sx - 0.03, -0.05, wSt, 2.5, 0.85);
+          // Cute pink blush cheeks
+          emitPt(sx * 1.62, 0.22, pSt, 2.1, 0.5);
+          emitPt(sx * 1.48, 0.25, pSt, 1.8, 0.5);
+        }
+        // Sweet wide smile curve
+        for (let i = 0; i <= 10; i++) {
+          const u = (i / 10) * 2 - 1;
+          emitPt(u * 0.30, 0.22 + (1 - u * u) * 0.15, style('champagne'), 1.85, 0.5);
+        }
+        // Festive red Santa hat + white fur trim + pompom!
+        for (let i = 0; i <= 12; i++) {
+          const u = i / 12;
+          emitPt(-0.62 + u * 1.24, -0.56 - Math.sin(u * Math.PI) * 0.10, wSt, 2.1, 0.65);
+        }
+        for (let i = 0; i <= 10; i++) {
+          const u = i / 10;
+          emitPt(-0.52 + u * 0.62, -0.64 - u * 0.52, rSt, 1.9, 0.45);
+          emitPt(0.52 - u * 0.42, -0.64 - u * 0.52, rSt, 1.9, 0.45);
+        }
+        emitPt(0.18, -1.14, rSt, 1.9, 0.5);
+        emitPt(0.32, -1.04, wSt, 2.7, 0.9);
+      } else if (type === 'tree') {
+        // Surprise Katamono: Glowing layered emerald Christmas tree with golden topper!
+        const base = 325 * sc;
+        const emitT = (px, py, st, sz) => {
+          const j = 1 + gauss() * 0.009;
+          this._star(x, y, px * base * j, py * base * j, {
+            life: rnd(2.25, 2.75), size: sz || 1.9, w: 1.25, trailLen: 5, drag: 2.34, grav: 42,
+            st, fadeStart: 0.46, glitter: 0.58, gfreq: rnd(20, 32), dust: 0.16 * d, glint: Math.random() < 0.14 ? 1 : 0, alpha0: 1
+          });
+        };
+        const g1 = style('green'), g2 = style('mint'), gld = style('gold'), red = style('crimson'), wht = style('white');
+        const tiers = [[-0.92, -0.34, 0.46], [-0.46, 0.18, 0.74], [0.02, 0.72, 1.02]];
+        tiers.forEach(([yTop, yBot, halfW]) => {
+          for (let i = 0; i <= 10; i++) {
+            const u = i / 10;
+            emitT(-halfW * u, yTop + (yBot - yTop) * u, i % 3 === 0 ? g2 : g1, 1.85);
+            emitT(halfW * u, yTop + (yBot - yTop) * u, i % 3 === 0 ? g2 : g1, 1.85);
+          }
+          for (let i = -4; i <= 4; i++) emitT((i / 4) * halfW, yBot, g1, 1.7);
+        });
+        // Trunk + festive baubles + bright star apex
+        for (let i = 0; i < 6; i++) emitT(rnd(-0.14, 0.14), 0.76 + i * 0.055, style('amber'), 1.8);
+        [[-0.22, -0.45, red], [0.18, -0.36, gld], [-0.38, 0.06, gld], [0.34, 0.12, red], [-0.54, 0.56, red], [0.02, 0.44, gld], [0.52, 0.58, style('cyan')]].forEach(([bx, by, bs]) => emitT(bx, by, bs, 2.6));
+        for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + k * TAU / 5; emitT(Math.cos(a) * 0.14, -1.04 + Math.sin(a) * 0.14, wht, 2.3); }
+        emitT(0, -1.04, gld, 3.0);
+      } else if (type === 'candy') {
+        // Surprise Katamono: Twin crimson & champagne peppermint galaxy spiral!
+        const n = Math.round(118 * d), base = 355 * sc;
+        const sA = style('crimson'), sB = style('white'), sC = style('champagne');
+        for (let arm = 0; arm < 2; arm++) {
+          for (let i = 0; i < Math.floor(n / 2); i++) {
+            const u = (i + 1) / (n / 2);
+            const ang = arm * Math.PI + u * TAU * 1.85;
+            const r = 0.12 + 0.92 * u;
+            this._star(x, y, Math.cos(ang) * r * base, Math.sin(ang) * r * base, {
+              life: rnd(2.0, 2.6), size: rnd(1.6, 2.3), w: 1.35, trailLen: 7, drag: 2.02, grav: 56,
+              st: arm === 0 ? sA : (i % 3 === 0 ? sC : sB), fadeStart: 0.40, glitter: 0.62, gfreq: rnd(20, 30), dust: 0.20 * d, glint: i % 8 === 0 ? 1 : 0, alpha0: 1
+            });
+          }
+        }
+        this._pistil(x, y, base * 0.22, 24, style('gold'), { glitter: 0.78 });
+      } else if (type === 'crown') {
+        // Surprise Katamono: Sparkling 3-peak Royal Golden Crown!
+        const base = 320 * sc;
+        const gld = style('gold'), chm = style('champagne'), gem = style('crimson'), ice = style('ice');
+        const verts = [[-0.86, 0.42], [-0.94, -0.34], [-0.38, 0.04], [0, -0.58], [0.38, 0.04], [0.94, -0.34], [0.86, 0.42]];
+        const emitC = (px, py, st, sz) => {
+          const j = 1 + gauss() * 0.008;
+          this._star(x, y, px * base * j, py * base * j, {
+            life: rnd(2.15, 2.65), size: sz || 1.95, w: 1.3, trailLen: 5, drag: 2.30, grav: 44,
+            st, fadeStart: 0.46, glitter: 0.65, gfreq: rnd(20, 32), dust: 0.18 * d, glint: Math.random() < 0.16 ? 1 : 0, alpha0: 1
+          });
+        };
+        for (let k = 0; k < verts.length - 1; k++) {
+          const A = verts[k], B = verts[k + 1];
+          for (let j = 0; j < 11; j++) { const u = j / 11; emitC(A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u, j % 3 === 0 ? chm : gld, 1.95); }
+        }
+        for (let j = 0; j <= 16; j++) { const u = j / 16; emitC(-0.86 + u * 1.72, 0.42 + Math.sin(u * Math.PI) * 0.08, gld, 2.0); }
+        emitC(-0.94, -0.46, ice, 2.9); emitC(0, -0.72, gem, 3.2); emitC(0.94, -0.46, ice, 2.9);
       }
     }
 

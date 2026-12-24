@@ -61,7 +61,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus
   will-change: transform, opacity;
 }
 body.is-started .hero-script .ltr { animation: ltrPop .74s cubic-bezier(.22, .9, .28, 1.08) var(--d, .1s) both; }
+body.is-started .hero-script.is-dance .ltr { animation: ltrDance .82s cubic-bezier(.22, .9, .28, 1.1) calc(var(--i, 0) * .045s) both; }
 .hero-script .sp { display: inline-block; width: .28em; }
+@keyframes ltrDance {
+  0% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); filter: brightness(1); }
+  32% { opacity: 1; transform: translateY(-.28em) scale(1.22) rotate(calc(var(--r0) * .8deg)); filter: brightness(1.38) drop-shadow(0 0 14px rgba(255, 224, 146, .75)); }
+  66% { opacity: 1; transform: translateY(.06em) scale(.94) rotate(calc(var(--r1) * -.5deg)); filter: brightness(1.1); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); filter: brightness(1); }
+}
 @keyframes ltrPop {
   0% { opacity: 0; transform: translateY(.46em) scale(.28) rotate(calc(var(--r0) * 1deg)); }
   46% { opacity: 1; transform: translateY(-.19em) scale(1.16) rotate(calc(var(--r1) * 1deg)); }
