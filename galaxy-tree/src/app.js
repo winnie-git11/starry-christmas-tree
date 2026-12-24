@@ -33,6 +33,47 @@
   if (!Array.isArray(data.gifts) || !data.gifts.length) data.gifts = GIFTS.defaultData();
   if (IS_EXPORT) data.exported = true;
 
+  // Per-recipient personalization in the URL hash: #g=<base64url(UTF-8 JSON {t,f,m})>.
+  // The hosted page stays generic; a link from the sender console (editor.html) overrides To / blessing / From.
+  function cleanShareText(v, max) {
+    return String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
+  }
+  function readShareCard() {
+    try {
+      const raw = (location.hash || '').replace(/^#/, '');
+      if (!raw) return null;
+      let payload = '';
+      raw.split('&').forEach(part => {
+        const eq = part.indexOf('=');
+        if (eq < 0) return;
+        const k = part.slice(0, eq).toLowerCase();
+        if (k === 'g' || k === 'gift') payload = part.slice(eq + 1);
+      });
+      if (!payload) return null;
+      let b64 = decodeURIComponent(payload).replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      let json = '';
+      if (typeof TextDecoder !== 'undefined') json = new TextDecoder('utf-8').decode(bytes);
+      else { for (let i = 0; i < bytes.length; i++) json += '%' + ('0' + bytes[i].toString(16)).slice(-2); json = decodeURIComponent(json); }
+      const obj = JSON.parse(json);
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+      return {
+        to: cleanShareText(obj.t != null ? obj.t : obj.to, 24),
+        from: cleanShareText(obj.f != null ? obj.f : obj.from, 24),
+        msg: cleanShareText(obj.m != null ? obj.m : obj.msg, 160)
+      };
+    } catch (e) { return null; }
+  }
+  const shareCard = readShareCard();
+  if (shareCard) {
+    if (shareCard.to) data.to = shareCard.to;
+    if (shareCard.from) data.from = shareCard.from;
+    if (shareCard.msg) data.msg = shareCard.msg;
+  }
+
   const state = {
     tier: 'high', quality: 'high', dprCap: 2,
     gifts: data.gifts.slice(0, 8).map((g, i) => ({ id: g.id || ('g' + Date.now() + i), name: String(g.name || '一份礼物').slice(0, 12), note: String(g.note || '').slice(0, 40), data: g.data })),
@@ -1660,29 +1701,35 @@
     const running = !!(audio.ctx && audio.ctx.state === 'running' && musicStarted);
     cue.classList.toggle('is-on', !!data.musicOn && !running);
   }
+  function showInnerCard() {
+    if (!el.gate || gateOpen) return;
+    el.gate.classList.remove('is-unsealing', 'is-cover');
+    el.gate.classList.add('is-inner');
+    window.__gateEarly = { step: 'inner' };
+    if (el.gateCover) { el.gateCover.setAttribute('aria-hidden', 'true'); el.gateCover.tabIndex = -1; }
+    if (el.gateCard) {
+      el.gateCard.setAttribute('aria-hidden', 'false'); el.gateCard.tabIndex = 0;
+      try { el.gateCard.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    }
+  }
   function unsealCover() {
     // Step 1: Dark-to-light "启封" ceremony (~1.05s) — cracks wax seal, floats cover away, rises cream inner card!
     if (coverUnsealed || gateOpen || !el.gate) return;
     coverUnsealed = true;
+    window.__gateEarly = { step: 'unsealing' };
     el.gate.classList.remove('is-cover');
     el.gate.classList.add('is-unsealing');
     unlockAudio(); // softly starts the pure unified Christmas music as the seal opens
     clearTimeout(coverTimer);
-    coverTimer = setTimeout(() => {
-      if (!el.gate || gateOpen) return;
-      el.gate.classList.remove('is-unsealing');
-      el.gate.classList.add('is-inner');
-      if (el.gateCover) { el.gateCover.setAttribute('aria-hidden', 'true'); el.gateCover.tabIndex = -1; }
-      if (el.gateCard) {
-        el.gateCard.setAttribute('aria-hidden', 'false'); el.gateCard.tabIndex = 0;
-        try { el.gateCard.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
-      }
-    }, reduceMotion ? 220 : 1050);
+    coverTimer = setTimeout(showInnerCard, reduceMotion ? 220 : 1050);
   }
   function openGate() {
     if (gateOpen) return;
     if (!coverUnsealed) { unsealCover(); return; }
+    clearTimeout(coverTimer);
+    if (el.gate && el.gate.classList.contains('is-unsealing')) { el.gate.classList.remove('is-unsealing'); el.gate.classList.add('is-inner'); }
     gateOpen = true; elapsed = 0; introHintShown = false;
+    window.__gateEarly = { step: 'open' };
     try { clearTimeout(hintHideT); el.hint.classList.remove('is-on'); } catch (e) { /* ignore */ }
     document.body.classList.add('is-started');
     if (el.gate) {
@@ -1691,6 +1738,23 @@
       gateHideT = setTimeout(() => { el.gate.hidden = true; }, reduceMotion ? 260 : 900);
     }
     unlockAudio();
+  }
+  function bindGateTap(node, handler) {
+    if (!node) return;
+    let last = 0;
+    function fire(e) {
+      const now = Date.now();
+      if (now - last < 420) return;
+      last = now;
+      handler(e);
+    }
+    node.addEventListener('click', fire);
+    // Some in-app WebViews (older WeChat / iOS WKWebView) occasionally swallow the synthetic click on a
+    // <button> that contains inline SVG; react on touchend directly and cancel the duplicate click.
+    node.addEventListener('touchend', e => {
+      if (e.cancelable) e.preventDefault();
+      fire(e);
+    }, { passive: false });
   }
   function unlockAudio() {
     state.firstGesture = true;
@@ -3689,6 +3753,7 @@
    * ============================================================ */
   function failInit(err) {
     console.error('[StarryChristmas] init failed', err);
+    document.body.classList.remove('is-scene-pending');
     document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;display:grid;place-items:center;z-index:200;background:#030607;color:#f4ead5;font:16px/1.9 serif;text-align:center;padding:24px">当前浏览器无法启用 WebGL，请换用最新版 Chrome / Edge / Safari 打开这棵圣诞树。</div>');
   }
   function buildTitle() {
@@ -3705,16 +3770,53 @@
     }
   }
   function boot() {
-    buildTitle();
-    updateText(); syncSoundBtn(); syncInputs(); buildDrawerUI();
+    // Bind the greeting-card gate first, and isolate secondary UI setup so a failure there can never
+    // leave the recipient stuck on the cover (the pre-boot inline fallback shares the same state).
+    bindGateTap(el.gateCover, unsealCover);
+    bindGateTap(el.gateCard, openGate);
+    try { buildTitle(); } catch (e) { console.warn('[StarryChristmas] title init failed', e); }
+    try { updateText(); } catch (e) { console.warn('[StarryChristmas] text init failed', e); }
+    try { syncSoundBtn(); syncInputs(); buildDrawerUI(); } catch (e) { console.warn('[StarryChristmas] ui init failed', e); }
+    document.documentElement.setAttribute('data-star-booted', '1');
+    const early = window.__gateEarly || null;
     // gate: every recipient first sees the greeting card (To / blessing / From) and taps it to enter;
     // QA / authoring params on the source file (t0, drawer, gate=0) skip the card.
     const skipGate = !IS_EXPORT && (params.has('t0') || params.get('drawer') === '1' || params.get('gate') === '0');
     if (skipGate) {
       if (params.get('t0')) elapsed = clamp(Number(params.get('t0')) || 0, 0, 80);
-      gateOpen = true;
-      if (el.gate) el.gate.hidden = true;
+      gateOpen = true; coverUnsealed = true;
+      if (el.gate) { el.gate.hidden = true; el.gate.classList.add('is-open'); }
       document.body.classList.add('is-started');
+      document.body.classList.remove('is-scene-pending');
+    } else if (early && early.step === 'open') {
+      // the tiny pre-boot fallback already walked the recipient from cover -> card -> scene while this bundle loaded
+      gateOpen = true; coverUnsealed = true; elapsed = 0; introHintShown = false;
+      try { clearTimeout(hintHideT); el.hint.classList.remove('is-on'); } catch (e) { /* ignore */ }
+      if (el.gate) {
+        el.gate.hidden = true;
+        el.gate.classList.remove('is-cover', 'is-unsealing');
+        el.gate.classList.add('is-inner', 'is-open');
+        el.gate.setAttribute('aria-hidden', 'true');
+      }
+      if (el.gateCover) { el.gateCover.setAttribute('aria-hidden', 'true'); el.gateCover.tabIndex = -1; }
+      if (el.gateCard) { el.gateCard.setAttribute('aria-hidden', 'false'); el.gateCard.tabIndex = 0; }
+      document.body.classList.add('is-started');
+    } else if (early && (early.step === 'inner' || early.step === 'unsealing')) {
+      // fallback opened the cover while scripts were still loading; continue seamlessly from that step
+      gateOpen = false; coverUnsealed = true; elapsed = 0;
+      if (el.gate) {
+        el.gate.hidden = false;
+        el.gate.classList.remove('is-open', 'is-cover');
+        el.gate.setAttribute('aria-hidden', 'false');
+        if (early.step === 'inner') {
+          showInnerCard();
+        } else {
+          if (!el.gate.classList.contains('is-unsealing')) el.gate.classList.add('is-unsealing');
+          clearTimeout(coverTimer);
+          coverTimer = setTimeout(showInnerCard, reduceMotion ? 220 : 420);
+        }
+      }
+      document.body.classList.remove('is-scene-pending');
     } else {
       gateOpen = false; coverUnsealed = false; elapsed = 0;
       if (el.gate) {
@@ -3722,17 +3824,13 @@
         el.gate.classList.remove('is-open', 'is-unsealing', 'is-inner');
         el.gate.classList.add('is-cover');
         el.gate.setAttribute('aria-hidden', 'false');
-        if (el.gateCover) {
-          el.gateCover.setAttribute('aria-hidden', 'false'); el.gateCover.tabIndex = 0;
-          el.gateCover.addEventListener('click', unsealCover);
-        }
-        if (el.gateCard) {
-          el.gateCard.setAttribute('aria-hidden', 'true'); el.gateCard.tabIndex = -1;
-          el.gateCard.addEventListener('click', openGate);
-        }
+        if (el.gateCover) { el.gateCover.setAttribute('aria-hidden', 'false'); el.gateCover.tabIndex = 0; }
+        if (el.gateCard) { el.gateCard.setAttribute('aria-hidden', 'true'); el.gateCard.tabIndex = -1; }
         setTimeout(() => { try { if (el.gateCover && !coverUnsealed) el.gateCover.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 140);
       } else { gateOpen = true; coverUnsealed = true; document.body.classList.add('is-started'); }
+      document.body.classList.remove('is-scene-pending');
     }
+    window.__gateEarly = null;
     fx = new FXM.Fireworks($('#fx'));
     fx.onLaunch = (cfg) => { if (audio.ctx) audio.sfxLaunch(cfg && cfg.pan || 0); };
     fx.onBurst = (info) => {
@@ -3748,6 +3846,7 @@
         initGL();
         initNaiwaOrnaments();
         state.ready = true;
+        document.body.classList.remove('is-scene-pending');
         if (!IS_EXPORT && params.get('drawer') === '1') openDrawer();
       } catch (err) { failInit(err); }
     }, 30);

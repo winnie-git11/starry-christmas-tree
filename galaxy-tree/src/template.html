@@ -71,7 +71,71 @@
       <span class="gate-letter"><span class="gate-msg" id="gateMsg"></span><span class="gate-from" id="gateFrom">—— 圣诞老人</span></span>
       <span class="gate-open"><i>✦</i>轻触贺卡 · 拆开圣诞礼物<i>✦</i></span>
     </button>
+    <a class="gate-editor-link" href="editor.html" target="_blank" rel="noopener">✉ 寄卡台 · 给不同朋友写专属贺卡</a>
   </div>
+
+  <!-- tiny pre-boot gate fallback: keeps the cover card tappable even while the large scene bundle is still loading
+       (or in older in-app WebViews where a click on a button containing SVG can be swallowed). Fully ES5. -->
+  <script>
+  (function () {
+    var gate = document.getElementById('giftGate');
+    var cover = document.getElementById('gateCover');
+    var card = document.getElementById('gateCard');
+    if (!gate || !cover || !card) return;
+    var timer = 0, opened = false;
+    function booted() { return document.documentElement.getAttribute('data-star-booted') === '1'; }
+    function showInner() {
+      if (booted() || opened) return;
+      if (gate.classList.contains('is-open')) return;
+      gate.classList.remove('is-unsealing', 'is-cover');
+      gate.classList.add('is-inner');
+      window.__gateEarly = { step: 'inner' };
+      cover.setAttribute('aria-hidden', 'true'); cover.tabIndex = -1;
+      card.setAttribute('aria-hidden', 'false'); card.tabIndex = 0;
+    }
+    function unseal() {
+      if (booted() || opened) return;
+      if (gate.classList.contains('is-unsealing') || gate.classList.contains('is-inner') || gate.classList.contains('is-open')) return;
+      window.__gateEarly = { step: 'unsealing' };
+      gate.classList.remove('is-cover');
+      gate.classList.add('is-unsealing');
+      clearTimeout(timer);
+      timer = setTimeout(showInner, 1050);
+    }
+    function openScene() {
+      if (booted() || opened) return;
+      if (gate.classList.contains('is-cover')) return;
+      opened = true;
+      clearTimeout(timer);
+      gate.classList.remove('is-unsealing');
+      gate.classList.add('is-inner', 'is-open');
+      gate.setAttribute('aria-hidden', 'true');
+      document.body.classList.add('is-started', 'is-scene-pending');
+      window.__gateEarly = { step: 'open' };
+    }
+    function bindTap(node, fn) {
+      var last = 0;
+      function go(e) {
+        if (booted() || opened) return;
+        var now = Date.now();
+        if (now - last < 380) return;
+        last = now;
+        fn(e);
+      }
+      node.addEventListener('click', go);
+      node.addEventListener('touchend', function (e) {
+        if (booted()) return;
+        // handled straight from touchend; suppress the delayed synthetic click / ghost tap
+        if (e.cancelable) e.preventDefault();
+        go(e);
+      }, { passive: false });
+    }
+    bindTap(cover, unseal);
+    bindTap(card, openScene);
+  })();
+  </script>
+
+  <div class="boot-note" id="bootNote" aria-hidden="true"><i>✦</i> 正在点亮星夜圣诞树…</div>
 
   <header class="hero" id="hero">
     <h1 class="hero-script" id="heroScript" aria-label="Merry Christmas"></h1>
@@ -172,6 +236,7 @@
   </div>
   <footer class="drawer-foot">
     <button class="btn-primary" id="btnExport" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 11.5L12 16l4.5-4.5"/><path d="M5 19.5h14"/></svg>寄出这棵树 · 下载礼物文件</button>
+    <a class="btn-quiet drawer-editor-link" href="editor.html" target="_blank" rel="noopener">✉ 寄卡台 · 给不同朋友分别写祝福</a>
     <button class="btn-quiet" id="btnPreview" type="button">回到星夜预览</button>
   </footer>
 </aside>

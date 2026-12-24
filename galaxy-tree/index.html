@@ -126,6 +126,27 @@ body.is-started .hero-script.is-dance .ltr { animation: ltrDance .82s cubic-bezi
   background: radial-gradient(closest-side, rgba(255, 204, 132, .15), rgba(255, 190, 110, .05) 46%, rgba(255, 190, 110, 0) 72%);
 }
 .gate.is-open { opacity: 0; visibility: hidden; pointer-events: none; }
+/* mobile / in-app WebView tap hardening: the whole card is the hit target, and no child element can swallow a tap */
+.gate-cover, .gate-card { touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.gate-cover > *, .gate-card > * { pointer-events: none; }
+.gate-editor-link {
+  position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: clamp(12px, 2.4vw, 24px); z-index: 7;
+  display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid rgba(228, 187, 120, .26); background: rgba(6, 18, 15, .55);
+  color: rgba(244, 234, 213, .72); font-family: var(--font-cn); font-size: 11px; letter-spacing: .08em;
+  text-decoration: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  transition: color .25s ease, border-color .25s ease, background .25s ease;
+}
+.gate-editor-link:hover { color: #fff0c8; border-color: rgba(228, 187, 120, .55); background: rgba(10, 28, 23, .82); }
+.boot-note {
+  position: fixed; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 5;
+  display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border-radius: 999px;
+  border: 1px solid rgba(228, 187, 120, .26); background: rgba(4, 11, 12, .62); color: rgba(255, 236, 200, .86);
+  font-family: var(--font-cn); font-size: 11.5px; letter-spacing: .14em; white-space: nowrap;
+  opacity: 0; pointer-events: none; transition: opacity .4s ease;
+}
+.boot-note i { font-style: normal; color: var(--foil-hi); animation: noteBob 1.8s ease-in-out infinite; }
+body.is-scene-pending .boot-note { opacity: 1; }
 
 /* Warm golden bloom expanding between cover unseal and cream inner card entrance */
 .gate-halo {
@@ -694,6 +715,8 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
 .btn-primary svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .btn-quiet { height: 34px; border: none; background: transparent; color: #6b6252; cursor: pointer; font-family: var(--font-cn); font-size: 12.5px; letter-spacing: .24em; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(107, 98, 82, .4); }
 .btn-quiet:hover { color: #2b382f; }
+.drawer-editor-link { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+@media (max-width: 760px) { .gate-editor-link { height: 28px; padding: 0 10px; font-size: 10px; letter-spacing: .04em; } }
 
 /* ---------------- responsive ---------------- */
 @media (max-width: 760px) {
@@ -834,7 +857,71 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
       <span class="gate-letter"><span class="gate-msg" id="gateMsg"></span><span class="gate-from" id="gateFrom">—— 圣诞老人</span></span>
       <span class="gate-open"><i>✦</i>轻触贺卡 · 拆开圣诞礼物<i>✦</i></span>
     </button>
+    <a class="gate-editor-link" href="editor.html" target="_blank" rel="noopener">✉ 寄卡台 · 给不同朋友写专属贺卡</a>
   </div>
+
+  <!-- tiny pre-boot gate fallback: keeps the cover card tappable even while the large scene bundle is still loading
+       (or in older in-app WebViews where a click on a button containing SVG can be swallowed). Fully ES5. -->
+  <script>
+  (function () {
+    var gate = document.getElementById('giftGate');
+    var cover = document.getElementById('gateCover');
+    var card = document.getElementById('gateCard');
+    if (!gate || !cover || !card) return;
+    var timer = 0, opened = false;
+    function booted() { return document.documentElement.getAttribute('data-star-booted') === '1'; }
+    function showInner() {
+      if (booted() || opened) return;
+      if (gate.classList.contains('is-open')) return;
+      gate.classList.remove('is-unsealing', 'is-cover');
+      gate.classList.add('is-inner');
+      window.__gateEarly = { step: 'inner' };
+      cover.setAttribute('aria-hidden', 'true'); cover.tabIndex = -1;
+      card.setAttribute('aria-hidden', 'false'); card.tabIndex = 0;
+    }
+    function unseal() {
+      if (booted() || opened) return;
+      if (gate.classList.contains('is-unsealing') || gate.classList.contains('is-inner') || gate.classList.contains('is-open')) return;
+      window.__gateEarly = { step: 'unsealing' };
+      gate.classList.remove('is-cover');
+      gate.classList.add('is-unsealing');
+      clearTimeout(timer);
+      timer = setTimeout(showInner, 1050);
+    }
+    function openScene() {
+      if (booted() || opened) return;
+      if (gate.classList.contains('is-cover')) return;
+      opened = true;
+      clearTimeout(timer);
+      gate.classList.remove('is-unsealing');
+      gate.classList.add('is-inner', 'is-open');
+      gate.setAttribute('aria-hidden', 'true');
+      document.body.classList.add('is-started', 'is-scene-pending');
+      window.__gateEarly = { step: 'open' };
+    }
+    function bindTap(node, fn) {
+      var last = 0;
+      function go(e) {
+        if (booted() || opened) return;
+        var now = Date.now();
+        if (now - last < 380) return;
+        last = now;
+        fn(e);
+      }
+      node.addEventListener('click', go);
+      node.addEventListener('touchend', function (e) {
+        if (booted()) return;
+        // handled straight from touchend; suppress the delayed synthetic click / ghost tap
+        if (e.cancelable) e.preventDefault();
+        go(e);
+      }, { passive: false });
+    }
+    bindTap(cover, unseal);
+    bindTap(card, openScene);
+  })();
+  </script>
+
+  <div class="boot-note" id="bootNote" aria-hidden="true"><i>✦</i> 正在点亮星夜圣诞树…</div>
 
   <header class="hero" id="hero">
     <h1 class="hero-script" id="heroScript" aria-label="Merry Christmas"></h1>
@@ -935,6 +1022,7 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
   </div>
   <footer class="drawer-foot">
     <button class="btn-primary" id="btnExport" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 11.5L12 16l4.5-4.5"/><path d="M5 19.5h14"/></svg>寄出这棵树 · 下载礼物文件</button>
+    <a class="btn-quiet drawer-editor-link" href="editor.html" target="_blank" rel="noopener">✉ 寄卡台 · 给不同朋友分别写祝福</a>
     <button class="btn-quiet" id="btnPreview" type="button">回到星夜预览</button>
   </footer>
 </aside>
@@ -4848,6 +4936,47 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   if (!Array.isArray(data.gifts) || !data.gifts.length) data.gifts = GIFTS.defaultData();
   if (IS_EXPORT) data.exported = true;
 
+  // Per-recipient personalization in the URL hash: #g=<base64url(UTF-8 JSON {t,f,m})>.
+  // The hosted page stays generic; a link from the sender console (editor.html) overrides To / blessing / From.
+  function cleanShareText(v, max) {
+    return String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
+  }
+  function readShareCard() {
+    try {
+      const raw = (location.hash || '').replace(/^#/, '');
+      if (!raw) return null;
+      let payload = '';
+      raw.split('&').forEach(part => {
+        const eq = part.indexOf('=');
+        if (eq < 0) return;
+        const k = part.slice(0, eq).toLowerCase();
+        if (k === 'g' || k === 'gift') payload = part.slice(eq + 1);
+      });
+      if (!payload) return null;
+      let b64 = decodeURIComponent(payload).replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      let json = '';
+      if (typeof TextDecoder !== 'undefined') json = new TextDecoder('utf-8').decode(bytes);
+      else { for (let i = 0; i < bytes.length; i++) json += '%' + ('0' + bytes[i].toString(16)).slice(-2); json = decodeURIComponent(json); }
+      const obj = JSON.parse(json);
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+      return {
+        to: cleanShareText(obj.t != null ? obj.t : obj.to, 24),
+        from: cleanShareText(obj.f != null ? obj.f : obj.from, 24),
+        msg: cleanShareText(obj.m != null ? obj.m : obj.msg, 160)
+      };
+    } catch (e) { return null; }
+  }
+  const shareCard = readShareCard();
+  if (shareCard) {
+    if (shareCard.to) data.to = shareCard.to;
+    if (shareCard.from) data.from = shareCard.from;
+    if (shareCard.msg) data.msg = shareCard.msg;
+  }
+
   const state = {
     tier: 'high', quality: 'high', dprCap: 2,
     gifts: data.gifts.slice(0, 8).map((g, i) => ({ id: g.id || ('g' + Date.now() + i), name: String(g.name || '一份礼物').slice(0, 12), note: String(g.note || '').slice(0, 40), data: g.data })),
@@ -6475,29 +6604,35 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     const running = !!(audio.ctx && audio.ctx.state === 'running' && musicStarted);
     cue.classList.toggle('is-on', !!data.musicOn && !running);
   }
+  function showInnerCard() {
+    if (!el.gate || gateOpen) return;
+    el.gate.classList.remove('is-unsealing', 'is-cover');
+    el.gate.classList.add('is-inner');
+    window.__gateEarly = { step: 'inner' };
+    if (el.gateCover) { el.gateCover.setAttribute('aria-hidden', 'true'); el.gateCover.tabIndex = -1; }
+    if (el.gateCard) {
+      el.gateCard.setAttribute('aria-hidden', 'false'); el.gateCard.tabIndex = 0;
+      try { el.gateCard.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    }
+  }
   function unsealCover() {
     // Step 1: Dark-to-light "启封" ceremony (~1.05s) — cracks wax seal, floats cover away, rises cream inner card!
     if (coverUnsealed || gateOpen || !el.gate) return;
     coverUnsealed = true;
+    window.__gateEarly = { step: 'unsealing' };
     el.gate.classList.remove('is-cover');
     el.gate.classList.add('is-unsealing');
     unlockAudio(); // softly starts the pure unified Christmas music as the seal opens
     clearTimeout(coverTimer);
-    coverTimer = setTimeout(() => {
-      if (!el.gate || gateOpen) return;
-      el.gate.classList.remove('is-unsealing');
-      el.gate.classList.add('is-inner');
-      if (el.gateCover) { el.gateCover.setAttribute('aria-hidden', 'true'); el.gateCover.tabIndex = -1; }
-      if (el.gateCard) {
-        el.gateCard.setAttribute('aria-hidden', 'false'); el.gateCard.tabIndex = 0;
-        try { el.gateCard.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
-      }
-    }, reduceMotion ? 220 : 1050);
+    coverTimer = setTimeout(showInnerCard, reduceMotion ? 220 : 1050);
   }
   function openGate() {
     if (gateOpen) return;
     if (!coverUnsealed) { unsealCover(); return; }
+    clearTimeout(coverTimer);
+    if (el.gate && el.gate.classList.contains('is-unsealing')) { el.gate.classList.remove('is-unsealing'); el.gate.classList.add('is-inner'); }
     gateOpen = true; elapsed = 0; introHintShown = false;
+    window.__gateEarly = { step: 'open' };
     try { clearTimeout(hintHideT); el.hint.classList.remove('is-on'); } catch (e) { /* ignore */ }
     document.body.classList.add('is-started');
     if (el.gate) {
@@ -6506,6 +6641,23 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       gateHideT = setTimeout(() => { el.gate.hidden = true; }, reduceMotion ? 260 : 900);
     }
     unlockAudio();
+  }
+  function bindGateTap(node, handler) {
+    if (!node) return;
+    let last = 0;
+    function fire(e) {
+      const now = Date.now();
+      if (now - last < 420) return;
+      last = now;
+      handler(e);
+    }
+    node.addEventListener('click', fire);
+    // Some in-app WebViews (older WeChat / iOS WKWebView) occasionally swallow the synthetic click on a
+    // <button> that contains inline SVG; react on touchend directly and cancel the duplicate click.
+    node.addEventListener('touchend', e => {
+      if (e.cancelable) e.preventDefault();
+      fire(e);
+    }, { passive: false });
   }
   function unlockAudio() {
     state.firstGesture = true;
@@ -8504,6 +8656,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
    * ============================================================ */
   function failInit(err) {
     console.error('[StarryChristmas] init failed', err);
+    document.body.classList.remove('is-scene-pending');
     document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;display:grid;place-items:center;z-index:200;background:#030607;color:#f4ead5;font:16px/1.9 serif;text-align:center;padding:24px">当前浏览器无法启用 WebGL，请换用最新版 Chrome / Edge / Safari 打开这棵圣诞树。</div>');
   }
   function buildTitle() {
@@ -8520,16 +8673,53 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     }
   }
   function boot() {
-    buildTitle();
-    updateText(); syncSoundBtn(); syncInputs(); buildDrawerUI();
+    // Bind the greeting-card gate first, and isolate secondary UI setup so a failure there can never
+    // leave the recipient stuck on the cover (the pre-boot inline fallback shares the same state).
+    bindGateTap(el.gateCover, unsealCover);
+    bindGateTap(el.gateCard, openGate);
+    try { buildTitle(); } catch (e) { console.warn('[StarryChristmas] title init failed', e); }
+    try { updateText(); } catch (e) { console.warn('[StarryChristmas] text init failed', e); }
+    try { syncSoundBtn(); syncInputs(); buildDrawerUI(); } catch (e) { console.warn('[StarryChristmas] ui init failed', e); }
+    document.documentElement.setAttribute('data-star-booted', '1');
+    const early = window.__gateEarly || null;
     // gate: every recipient first sees the greeting card (To / blessing / From) and taps it to enter;
     // QA / authoring params on the source file (t0, drawer, gate=0) skip the card.
     const skipGate = !IS_EXPORT && (params.has('t0') || params.get('drawer') === '1' || params.get('gate') === '0');
     if (skipGate) {
       if (params.get('t0')) elapsed = clamp(Number(params.get('t0')) || 0, 0, 80);
-      gateOpen = true;
-      if (el.gate) el.gate.hidden = true;
+      gateOpen = true; coverUnsealed = true;
+      if (el.gate) { el.gate.hidden = true; el.gate.classList.add('is-open'); }
       document.body.classList.add('is-started');
+      document.body.classList.remove('is-scene-pending');
+    } else if (early && early.step === 'open') {
+      // the tiny pre-boot fallback already walked the recipient from cover -> card -> scene while this bundle loaded
+      gateOpen = true; coverUnsealed = true; elapsed = 0; introHintShown = false;
+      try { clearTimeout(hintHideT); el.hint.classList.remove('is-on'); } catch (e) { /* ignore */ }
+      if (el.gate) {
+        el.gate.hidden = true;
+        el.gate.classList.remove('is-cover', 'is-unsealing');
+        el.gate.classList.add('is-inner', 'is-open');
+        el.gate.setAttribute('aria-hidden', 'true');
+      }
+      if (el.gateCover) { el.gateCover.setAttribute('aria-hidden', 'true'); el.gateCover.tabIndex = -1; }
+      if (el.gateCard) { el.gateCard.setAttribute('aria-hidden', 'false'); el.gateCard.tabIndex = 0; }
+      document.body.classList.add('is-started');
+    } else if (early && (early.step === 'inner' || early.step === 'unsealing')) {
+      // fallback opened the cover while scripts were still loading; continue seamlessly from that step
+      gateOpen = false; coverUnsealed = true; elapsed = 0;
+      if (el.gate) {
+        el.gate.hidden = false;
+        el.gate.classList.remove('is-open', 'is-cover');
+        el.gate.setAttribute('aria-hidden', 'false');
+        if (early.step === 'inner') {
+          showInnerCard();
+        } else {
+          if (!el.gate.classList.contains('is-unsealing')) el.gate.classList.add('is-unsealing');
+          clearTimeout(coverTimer);
+          coverTimer = setTimeout(showInnerCard, reduceMotion ? 220 : 420);
+        }
+      }
+      document.body.classList.remove('is-scene-pending');
     } else {
       gateOpen = false; coverUnsealed = false; elapsed = 0;
       if (el.gate) {
@@ -8537,17 +8727,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         el.gate.classList.remove('is-open', 'is-unsealing', 'is-inner');
         el.gate.classList.add('is-cover');
         el.gate.setAttribute('aria-hidden', 'false');
-        if (el.gateCover) {
-          el.gateCover.setAttribute('aria-hidden', 'false'); el.gateCover.tabIndex = 0;
-          el.gateCover.addEventListener('click', unsealCover);
-        }
-        if (el.gateCard) {
-          el.gateCard.setAttribute('aria-hidden', 'true'); el.gateCard.tabIndex = -1;
-          el.gateCard.addEventListener('click', openGate);
-        }
+        if (el.gateCover) { el.gateCover.setAttribute('aria-hidden', 'false'); el.gateCover.tabIndex = 0; }
+        if (el.gateCard) { el.gateCard.setAttribute('aria-hidden', 'true'); el.gateCard.tabIndex = -1; }
         setTimeout(() => { try { if (el.gateCover && !coverUnsealed) el.gateCover.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 140);
       } else { gateOpen = true; coverUnsealed = true; document.body.classList.add('is-started'); }
+      document.body.classList.remove('is-scene-pending');
     }
+    window.__gateEarly = null;
     fx = new FXM.Fireworks($('#fx'));
     fx.onLaunch = (cfg) => { if (audio.ctx) audio.sfxLaunch(cfg && cfg.pan || 0); };
     fx.onBurst = (info) => {
@@ -8563,6 +8749,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         initGL();
         initNaiwaOrnaments();
         state.ready = true;
+        document.body.classList.remove('is-scene-pending');
         if (!IS_EXPORT && params.get('drawer') === '1') openDrawer();
       } catch (err) { failInit(err); }
     }, 30);

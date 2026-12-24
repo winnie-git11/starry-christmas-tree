@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#081a14">
+<title>寄卡台 · 星夜圣诞树</title>
+<meta name="description" content="给每位朋友写不同的名字、祝福语和署名，生成各自专属的圣诞树链接与二维码。">
+<style>
+@font-face { font-family: "Great Vibes"; font-style: normal; font-weight: 400; font-display: swap; src: url(/*__FONT_CALLIG__*/) format("woff2"); }
+@font-face { font-family: "Cormorant Garamond"; font-style: normal; font-weight: 500; font-display: swap; src: url(/*__FONT_C5__*/) format("woff2"); }
+@font-face { font-family: "Cormorant Garamond"; font-style: normal; font-weight: 600; font-display: swap; src: url(/*__FONT_C6__*/) format("woff2"); }
+:root {
+  --pine: #071a14; --pine-2: #0d2a20; --pine-3: #143b2c;
+  --paper: #fbf5e7; --paper-2: #f3e9d4; --ink: #1c2c23; --ink-soft: #4b5a50; --muted: #8a8170;
+  --gold: #d9b06a; --gold-hi: #f6dfae; --gold-deep: #a67c36;
+  --line: rgba(166, 124, 54, .26);
+  --font-cn: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "KaiTi", "STKaiti", "SimSun", serif;
+  --font-kai: "Kaiti SC", "STKaiti", "KaiTi", "Songti SC", "SimSun", serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-script: "Great Vibes", "Snell Roundhand", cursive;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  background:
+    radial-gradient(ellipse 70% 50% at 50% 0%, rgba(32, 86, 66, .45), transparent 62%),
+    radial-gradient(ellipse 55% 40% at 88% 88%, rgba(214, 170, 96, .08), transparent 70%),
+    linear-gradient(160deg, #081b15 0%, #05110d 60%, #030b08 100%);
+  background-attachment: fixed;
+  color: var(--ink); font-family: var(--font-ui); -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; }
+button, input, textarea { font-family: inherit; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+.wrap { max-width: 1360px; margin: 0 auto; padding: 26px clamp(14px, 2.4vw, 30px) 46px; }
+.top { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; flex-wrap: wrap; margin-bottom: 20px; color: #f4ead5; }
+.kicker { font-family: "Cormorant Garamond", Georgia, serif; font-size: 11.5px; letter-spacing: .34em; color: rgba(228, 187, 120, .82); text-transform: uppercase; }
+.top h1 { margin: 4px 0 6px; font-family: var(--font-cn); font-weight: 500; font-size: clamp(28px, 3.6vw, 42px); letter-spacing: .14em; color: #fbf0d8; text-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
+.top h1 em { font-family: var(--font-script); font-style: normal; font-weight: 400; font-size: .92em; letter-spacing: .01em; color: var(--gold); margin-right: .18em; }
+.top p { margin: 0; max-width: 720px; font-size: 13px; line-height: 1.85; color: rgba(244, 234, 213, .7); letter-spacing: .02em; }
+.top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.top-link {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 999px;
+  border: 1px solid rgba(228, 187, 120, .38); background: rgba(7, 22, 17, .5); color: #f0dfbd;
+  font-size: 12.5px; letter-spacing: .06em; text-decoration: none; transition: border-color .2s, background .2s;
+}
+.top-link:hover { border-color: rgba(246, 223, 174, .8); background: rgba(18, 48, 37, .85); }
+
+.layout { display: grid; grid-template-columns: minmax(220px, 250px) minmax(300px, 1fr) minmax(380px, 470px); gap: 16px; align-items: start; }
+.panel {
+  position: relative; border-radius: 14px; padding: 16px 16px 18px;
+  background: linear-gradient(168deg, #fdf8ed 0%, #f6eddb 58%, #efe3cc 100%);
+  border: 1px solid rgba(214, 174, 102, .42);
+  box-shadow: 0 26px 50px -24px rgba(0, 0, 0, .75), inset 0 1px 0 rgba(255, 255, 255, .7);
+}
+.panel::before {
+  content: ""; position: absolute; inset: 7px; border-radius: 9px; pointer-events: none;
+  border: 1px solid rgba(166, 124, 54, .16);
+}
+.panel > * { position: relative; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.panel-head h2 { margin: 0; font-family: var(--font-cn); font-weight: 500; font-size: 17px; letter-spacing: .12em; color: var(--ink); }
+.saved { font-size: 11px; letter-spacing: .08em; color: #7d8472; }
+
+.friend-list { display: flex; flex-direction: column; gap: 7px; max-height: min(58vh, 520px); overflow: auto; padding-right: 2px; }
+.friend-row {
+  display: flex; align-items: stretch; gap: 2px; border-radius: 8px; border: 1px solid rgba(166, 124, 54, .2);
+  background: rgba(255, 252, 244, .62); transition: border-color .18s, background .18s, box-shadow .18s;
+}
+.friend-row:hover { border-color: rgba(166, 124, 54, .45); background: rgba(255, 253, 247, .92); }
+.friend-row.is-active { background: linear-gradient(160deg, #153b2c, #0a2219); border-color: rgba(228, 187, 120, .55); box-shadow: 0 10px 22px -14px rgba(6, 22, 16, .8); }
+.friend-main {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; align-items: flex-start;
+  padding: 9px 3px 9px 11px; border: 0; background: transparent; cursor: pointer; text-align: left; color: var(--ink);
+}
+.friend-name { font-family: var(--font-cn); font-size: 14px; letter-spacing: .05em; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friend-msg { font-size: 11px; line-height: 1.45; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friend-row.is-active .friend-name { color: #fbf0d8; }
+.friend-row.is-active .friend-msg { color: rgba(244, 234, 213, .62); }
+.friend-del {
+  flex: none; width: 30px; border: 0; background: transparent; color: rgba(120, 105, 84, .55); font-size: 17px; line-height: 1;
+  cursor: pointer; border-radius: 0 8px 8px 0; transition: color .18s, background .18s;
+}
+.friend-del:hover { color: #a64b32; background: rgba(166, 75, 50, .08); }
+.friend-row.is-active .friend-del { color: rgba(244, 234, 213, .45); }
+.friend-row.is-active .friend-del:hover { color: #ffd9c9; background: rgba(255, 255, 255, .08); }
+
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.field > span { display: flex; align-items: center; justify-content: space-between; font-family: var(--font-cn); font-size: 12.5px; letter-spacing: .1em; color: var(--ink-soft); }
+.field > span em { font-style: normal; font-family: var(--font-ui); font-size: 10.5px; letter-spacing: .04em; color: var(--muted); }
+.field input, .field textarea {
+  width: 100%; border: 1px solid rgba(166, 124, 54, .34); border-radius: 6px; background: rgba(255, 253, 247, .86);
+  color: var(--ink); font-family: var(--font-kai); font-size: 15px; line-height: 1.6; padding: 9px 11px;
+  transition: border-color .18s, box-shadow .18s, background .18s;
+}
+.field textarea { resize: vertical; min-height: 86px; }
+.field input:focus, .field textarea:focus { outline: none; border-color: #a67c36; box-shadow: 0 0 0 3px rgba(214, 174, 102, .22); background: #fffefa; }
+.field.small input { font-family: var(--font-ui); font-size: 11px; padding: 7px 9px; color: #5a5f55; }
+.field input::placeholder, .field textarea::placeholder { color: #b0a794; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 14px;
+  border-radius: 5px; border: 1px solid rgba(21, 44, 33, .18); background: rgba(255, 252, 244, .7); color: #21382c;
+  font-family: var(--font-cn); font-size: 12.5px; letter-spacing: .06em; cursor: pointer; text-decoration: none;
+  transition: transform .16s ease, filter .16s ease, background .16s ease, border-color .16s ease;
+}
+.btn:hover { filter: brightness(1.03); border-color: rgba(21, 44, 33, .38); }
+.btn:active { transform: translateY(1px); }
+.btn.gold { background: linear-gradient(180deg, #f2d9a6, #dcb570 58%, #c79a52); border-color: rgba(120, 82, 28, .35); color: #2a1e09; font-weight: 600; }
+.btn.dark { background: linear-gradient(180deg, #284236, #16281f); border-color: transparent; color: #f7e8c8; }
+.btn.dark:hover { filter: brightness(1.1); }
+.btn[disabled] { opacity: .5; cursor: default; }
+.panel .hint { margin: 10px 0 0; font-size: 11px; line-height: 1.7; color: #8a8170; letter-spacing: .02em; }
+.panel .hint code { font-family: Consolas, Menlo, monospace; font-size: 10.5px; background: rgba(166, 124, 54, .12); padding: 1px 4px; border-radius: 3px; }
+
+.preview-stage { margin-top: 14px; }
+.preview-stage-head { display: flex; align-items: center; justify-content: space-between; font-size: 11px; letter-spacing: .08em; color: #8a8170; margin-bottom: 7px; }
+.mini-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mini-card-label { font-size: 10px; letter-spacing: .1em; color: #948a77; margin-bottom: 4px; }
+.mini-cover {
+  position: relative; aspect-ratio: 5 / 4; border-radius: 8px; overflow: hidden; padding: 10px 8px 9px;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center;
+  background: radial-gradient(105% 90% at 50% 24%, #1d4a38 0%, #0d291f 54%, #05130e 100%);
+  box-shadow: 0 0 0 1px rgba(228, 187, 120, .56), inset 0 0 0 3px rgba(7, 20, 15, .7), inset 0 0 0 4px rgba(228, 187, 120, .22), 0 12px 22px -14px rgba(0, 0, 0, .8);
+  color: #f4ead5;
+}
+.mini-cover .mc-kicker { font-family: "Cormorant Garamond", Georgia, serif; font-size: 6.5px; letter-spacing: .34em; color: rgba(232, 198, 134, .86); }
+.mini-cover .mc-merry { font-family: var(--font-script); font-size: clamp(20px, 2.3vw, 27px); line-height: 1.05; color: #e9c57f; margin-top: -2px; }
+.mini-cover .mc-cn { font-family: var(--font-cn); font-size: 9.5px; letter-spacing: .34em; text-indent: .34em; color: rgba(244, 234, 213, .9); }
+.mini-cover .mc-to { font-family: var(--font-cn); font-size: 9px; letter-spacing: .08em; color: rgba(229, 196, 134, .92); max-width: 95%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-cover .mc-seal { width: 17px; height: 17px; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #f6dfa4, #c89f56 54%, #8f6a2e); box-shadow: 0 0 0 1px rgba(255, 244, 210, .35), 0 3px 5px rgba(0, 0, 0, .45); display: grid; place-items: center; color: #fff3d2; font-size: 7px; }
+.mini-inner {
+  aspect-ratio: 5 / 4; border-radius: 8px; padding: 10px 11px 9px; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2px;
+  background: linear-gradient(168deg, #fdf7ea 0%, #f5ebd6 52%, #eadcc2 100%);
+  box-shadow: 0 0 0 1px rgba(120, 82, 28, .35), inset 0 0 0 3px rgba(255, 255, 255, .35), 0 12px 22px -14px rgba(0, 0, 0, .55);
+  color: #1b2a21;
+}
+.mini-inner .mi-kicker { font-family: "Cormorant Garamond", Georgia, serif; font-size: 6.5px; letter-spacing: .24em; color: #a38650; }
+.mini-inner .mi-title { font-family: var(--font-cn); font-size: 11px; letter-spacing: .2em; text-indent: .2em; color: #22372b; }
+.mini-inner .mi-to { font-family: var(--font-cn); font-size: 9.5px; color: #21382c; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-inner .mi-msg { font-family: var(--font-kai); font-size: 8.5px; line-height: 1.5; color: #45544a; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; max-height: 40px; }
+.mini-inner .mi-from { font-family: var(--font-kai); font-size: 8.5px; color: #8b6a35; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.link-row { display: flex; gap: 6px; }
+.link-row input { flex: 1; min-width: 0; border: 1px solid rgba(166, 124, 54, .34); border-radius: 6px; background: #fffdf8; padding: 8px 10px; font-family: Consolas, Menlo, monospace; font-size: 10.5px; color: #3c4a41; }
+.share-actions { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 8px; }
+.share-actions .btn { flex: 1; white-space: nowrap; }
+.qr-wrap { display: grid; grid-template-columns: minmax(150px, 230px) minmax(160px, 1fr); gap: 14px; align-items: start; margin-top: 14px; }
+.qr-card-frame, .qr-pure-frame { border-radius: 9px; overflow: hidden; background: #0a2019; box-shadow: 0 12px 26px -16px rgba(0, 0, 0, .75), 0 0 0 1px rgba(166, 124, 54, .34); }
+.qr-card-frame img, .qr-pure-frame img { display: block; width: 100%; height: auto; -webkit-touch-callout: default; }
+.qr-pure-frame { max-width: 136px; background: #fff; }
+.qr-side { display: flex; flex-direction: column; gap: 8px; }
+.qr-side .qr-pure-frame { margin: 0 auto; }
+.qr-btns { display: flex; flex-direction: column; gap: 6px; }
+.qr-btns .btn { width: 100%; padding: 0 8px; font-size: 12px; min-height: 34px; }
+.share-panel .field { margin-top: 14px; margin-bottom: 0; }
+
+.foot { margin-top: 18px; text-align: center; font-size: 11px; letter-spacing: .12em; color: rgba(244, 234, 213, .42); }
+.toast {
+  position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 12px);
+  z-index: 90; padding: 9px 18px; border-radius: 999px; background: rgba(8, 24, 18, .94); color: #f7e7c4;
+  border: 1px solid rgba(228, 187, 120, .4); font-size: 12.5px; letter-spacing: .08em; white-space: nowrap; max-width: 90vw;
+  opacity: 0; pointer-events: none; transition: opacity .25s ease, transform .25s ease; box-shadow: 0 14px 30px -12px rgba(0, 0, 0, .8);
+}
+.toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@media (max-width: 1120px) {
+  .layout { grid-template-columns: minmax(210px, 240px) minmax(0, 1fr); }
+  .share-panel { grid-column: 1 / -1; }
+}
+@media (max-width: 720px) {
+  .wrap { padding: 18px 12px 34px; }
+  .top { margin-bottom: 14px; }
+  .top p { font-size: 12px; }
+  .layout { grid-template-columns: 1fr; gap: 12px; }
+  .share-panel { grid-column: auto; }
+  .friend-list { max-height: 190px; }
+  .qr-wrap { grid-template-columns: 1fr; }
+  .qr-card-frame { max-width: 260px; margin: 0 auto; }
+  .qr-side { align-items: stretch; }
+  .qr-pure-frame { display: none; }
+  .panel-head h2 { font-size: 16px; }
+  .btn { min-height: 38px; }
+}
+@media (max-width: 380px) {
+  .mini-cards { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="kicker">Starry Christmas · Sender Console</div>
+      <h1><em>寄卡台</em>给不同朋友写专属贺卡</h1>
+      <p>给每位朋友分别写 <b>名字 / 祝福语 / 署名</b>，为 TA 生成专属链接和二维码。朋友打开链接先看到写着 TA 名字的贺卡，轻触启封后进入同一棵星夜圣诞树——主页面本身保持通用版本，不需要为每个人重新上传文件。</p>
+    </div>
+    <div class="top-actions">
+      <a class="top-link" href="index.html" target="_blank" rel="noopener">预览通用收礼页 ↗</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel roster" aria-label="收件人列表">
+      <div class="panel-head">
+        <h2>收件人</h2>
+        <button class="btn dark" id="addFriend" type="button">＋ 新增朋友</button>
+      </div>
+      <div class="friend-list" id="friendList" role="listbox" aria-label="选择收件人"></div>
+      <p class="hint">名单与祝福只保存在当前浏览器（本地存储），不会上传到任何服务器，也不会写进公开的主页面。</p>
+    </section>
+
+    <section class="panel form-panel" aria-label="编辑贺卡内容">
+      <div class="panel-head">
+        <h2>写贺卡</h2>
+        <span class="saved" id="saveState">改动已自动保存</span>
+      </div>
+      <label class="field">
+        <span>收件人名字 · To</span>
+        <input id="fTo" type="text" maxlength="12" placeholder="朋友的名字或昵称" autocomplete="off">
+      </label>
+      <label class="field">
+        <span>祝福语 · Message <em id="msgCount">0 / 80</em></span>
+        <textarea id="fMsg" rows="3" maxlength="80" placeholder="写一句想对 TA 说的话…"></textarea>
+      </label>
+      <label class="field">
+        <span>署名 · From</span>
+        <input id="fFrom" type="text" maxlength="12" placeholder="你的署名" autocomplete="off">
+      </label>
+      <div class="preview-stage">
+        <div class="preview-stage-head"><span>实时预览</span><span>收礼人打开后看到的两步贺卡</span></div>
+        <div class="mini-cards">
+          <div>
+            <div class="mini-card-label">① 封面 · 轻触启封</div>
+            <div class="mini-cover">
+              <span class="mc-kicker">A CHRISTMAS GIFT</span>
+              <span class="mc-merry">Merry Christmas</span>
+              <span class="mc-cn">圣诞快乐</span>
+              <span class="mc-to" id="pvCoverTo">To 亲爱的朋友</span>
+              <span class="mc-seal">✦</span>
+            </div>
+          </div>
+          <div>
+            <div class="mini-card-label">② 内卡 · 轻触拆礼物</div>
+            <div class="mini-inner">
+              <span class="mi-kicker">A Christmas Gift</span>
+              <span class="mi-title">圣诞快乐</span>
+              <span class="mi-to" id="pvInnerTo">To 亲爱的朋友</span>
+              <span class="mi-msg" id="pvMsg"></span>
+              <span class="mi-from" id="pvFrom"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel share-panel" aria-label="分享链接与二维码">
+      <div class="panel-head">
+        <h2>专属链接 &amp; 二维码</h2>
+        <span class="saved">实时生成</span>
+      </div>
+      <div class="link-row">
+        <input id="shareLink" type="text" readonly aria-label="专属链接">
+        <button class="btn dark" id="copyLink" type="button">复制链接</button>
+      </div>
+      <div class="share-actions">
+        <a class="btn gold" id="previewBtn" href="index.html" target="_blank" rel="noopener">预览 TA 的收礼页 ↗</a>
+        <button class="btn" id="copyWechat" type="button">复制微信发送话术</button>
+      </div>
+      <div class="qr-wrap">
+        <div class="qr-card-frame"><img id="qrCardImg" alt="专属贺卡二维码（可长按保存）"></div>
+        <div class="qr-side">
+          <div class="qr-pure-frame"><img id="qrImg" alt="专属二维码"></div>
+          <div class="qr-btns">
+            <button class="btn gold" id="dlCard" type="button">下载贺卡二维码 PNG</button>
+            <button class="btn" id="dlPure" type="button">下载纯二维码 PNG</button>
+          </div>
+          <p class="hint">手机上可直接长按二维码图片保存到相册；把二维码图片或专属链接发给朋友即可。<br>微信扫码若出现“将要访问 / 继续访问”安全提示，点「继续访问」就能打开。</p>
+        </div>
+      </div>
+      <label class="field small">
+        <span>分享页地址（如果换了部署地址，可在这里修改）</span>
+        <input id="baseUrl" type="url" spellcheck="false" autocomplete="off">
+      </label>
+      <p class="hint">名字、祝福语和署名会编码在链接的 <code>#g=</code> 后面，主页面 HTML 始终保持通用版本，因此新增或修改朋友不需要重新部署。</p>
+    </section>
+  </main>
+
+  <footer class="foot">星夜圣诞树 · 寄卡台 · 链接与二维码均在本机生成，离线可用</footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>/*__QRCODE__*/</script>
+<script>
+(function () {
+  'use strict';
+  var DEFAULT_MSG = '圣诞快乐，愿你被这个世界温柔以待。';
+  var LS_FRIENDS = 'starry-christmas-editor-friends-v1';
+  var LS_ACTIVE = 'starry-christmas-editor-active-v1';
+  var LS_BASE = 'starry-christmas-editor-base-v1';
+  var friends = [], activeId = '', baseUrl = '', toastTimer = 0, qrTimer = 0, qrSeq = 0;
+  var els = {};
+  var currentQr = { name: '朋友', link: '', cardUrl: '', pureUrl: '' };
+  var qrCardCanvas = document.createElement('canvas');
+  var qrPureCanvas = document.createElement('canvas');
+
+  function $(id) { return document.getElementById(id); }
+  function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode / file:// */ } }
+  function uid() { return 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function defaultBase() {
+    if (/^https?:$/.test(location.protocol)) return location.origin + location.pathname.replace(/[^/]*$/, '');
+    return 'https://winnie-git11.github.io/christmas-tree-gift/';
+  }
+  function clipText(s, max) { return String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max); }
+  function effective(f) {
+    return {
+      to: clipText(f && f.to, 12) || '亲爱的朋友',
+      from: clipText(f && f.from, 12) || '圣诞老人',
+      msg: clipText(f && f.msg, 80) || DEFAULT_MSG
+    };
+  }
+  function normBase(b) {
+    b = String(b == null ? '' : b).trim();
+    if (!b) b = defaultBase();
+    b = b.replace(/[?#].*$/, '');
+    if (/\.html?$/i.test(b)) return b;
+    if (!/\/$/.test(b)) b += '/';
+    return b;
+  }
+  function b64url(str) {
+    var bin;
+    if (typeof TextEncoder !== 'undefined') {
+      var bytes = new TextEncoder().encode(str);
+      bin = '';
+      for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    } else {
+      bin = unescape(encodeURIComponent(str));
+    }
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function shareLink(f) {
+    var e = effective(f);
+    var payload = b64url(JSON.stringify({ v: 1, t: e.to, f: e.from, m: e.msg }));
+    return normBase(baseUrl) + '#g=' + payload;
+  }
+  function load() {
+    try {
+      var raw = JSON.parse(safeGet(LS_FRIENDS) || 'null');
+      if (raw && raw.length) {
+        friends = raw.map(function (f) {
+          return {
+            id: String(f.id || uid()),
+            to: String(f.to == null ? '' : f.to).slice(0, 12),
+            from: String(f.from == null ? '' : f.from).slice(0, 12),
+            msg: String(f.msg == null ? '' : f.msg).slice(0, 80)
+          };
+        });
+      }
+    } catch (e) { friends = []; }
+    if (!friends.length) friends = [{ id: uid(), to: '亲爱的朋友', from: '圣诞老人', msg: DEFAULT_MSG }];
+    activeId = safeGet(LS_ACTIVE) || friends[0].id;
+    var found = false;
+    for (var i = 0; i < friends.length; i++) if (friends[i].id === activeId) found = true;
+    if (!found) activeId = friends[0].id;
+    baseUrl = safeGet(LS_BASE) || defaultBase();
+  }
+  function save() {
+    safeSet(LS_FRIENDS, JSON.stringify(friends));
+    safeSet(LS_ACTIVE, activeId);
+  }
+  function current() {
+    for (var i = 0; i < friends.length; i++) if (friends[i].id === activeId) return friends[i];
+    return friends[0];
+  }
+  function toast(msg) {
+    var t = els.toast; if (!t) return;
+    t.textContent = msg; t.classList.add('is-on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('is-on'); }, 2400);
+  }
+
+  function renderList() {
+    var list = els.friendList; list.innerHTML = '';
+    friends.forEach(function (f) {
+      var e = effective(f);
+      var row = document.createElement('div');
+      row.className = 'friend-row' + (f.id === activeId ? ' is-active' : '');
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', f.id === activeId ? 'true' : 'false');
+      row.tabIndex = 0;
+      var main = document.createElement('button');
+      main.type = 'button'; main.className = 'friend-main';
+      var name = document.createElement('span'); name.className = 'friend-name'; name.textContent = e.to;
+      var msg = document.createElement('span'); msg.className = 'friend-msg'; msg.textContent = e.msg;
+      main.appendChild(name); main.appendChild(msg);
+      main.addEventListener('click', function () { selectFriend(f.id); });
+      var del = document.createElement('button');
+      del.type = 'button'; del.className = 'friend-del'; del.textContent = '×';
+      del.setAttribute('aria-label', '删除 ' + e.to);
+      del.addEventListener('click', function (ev) { ev.stopPropagation(); removeFriend(f.id); });
+      row.appendChild(main); row.appendChild(del);
+      row.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectFriend(f.id); }
+      });
+      list.appendChild(row);
+    });
+  }
+
+  function updatePreview() {
+    var f = current(), e = effective(f);
+    els.msgCount.textContent = String(els.msg.value.length) + ' / 80';
+    els.pvCoverTo.textContent = 'To ' + e.to;
+    els.pvInnerTo.textContent = 'To ' + e.to;
+    els.pvMsg.textContent = e.msg;
+    els.pvFrom.textContent = '—— ' + e.from;
+    var link = shareLink(f);
+    els.link.value = link;
+    els.previewBtn.href = link;
+  }
+
+  function render(fillInputs) {
+    if (fillInputs) {
+      var f = current();
+      els.to.value = f.to; els.from.value = f.from; els.msg.value = f.msg;
+      els.saveState.textContent = '改动已自动保存';
+    }
+    renderList();
+    updatePreview();
+  }
+
+  function scheduleQR(delay) {
+    clearTimeout(qrTimer);
+    qrTimer = setTimeout(refreshQR, delay == null ? 150 : delay);
+  }
+
+  function selectFriend(id) {
+    activeId = id; save(); render(true); scheduleQR(0);
+  }
+  function addFriend() {
+    var e = effective(current());
+    var n = friends.length + 1;
+    var f = { id: uid(), to: '朋友 ' + n, from: e.from, msg: '' };
+    friends.push(f); activeId = f.id; save(); render(true); scheduleQR(0);
+    try { els.to.focus(); els.to.select(); } catch (err) { /* ignore */ }
+  }
+  function removeFriend(id) {
+    var idx = -1;
+    for (var i = 0; i < friends.length; i++) if (friends[i].id === id) idx = i;
+    if (idx < 0) return;
+    if (friends.length <= 1) {
+      friends[0] = { id: uid(), to: '', from: '', msg: '' };
+      activeId = friends[0].id;
+    } else {
+      friends.splice(idx, 1);
+      if (activeId === id) activeId = friends[Math.min(idx, friends.length - 1)].id;
+    }
+    save(); render(true); scheduleQR(0);
+  }
+
+  /* ---------------- QR drawing ---------------- */
+  function rr(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+  function spacedText(c, text, cx, y, spacing) {
+    var chars = String(text).split('');
+    var widths = chars.map(function (ch) { return c.measureText(ch).width; });
+    var total = widths.reduce(function (a, b) { return a + b; }, 0) + spacing * Math.max(0, chars.length - 1);
+    var x = cx - total / 2;
+    var align = c.textAlign;
+    c.textAlign = 'left';
+    for (var i = 0; i < chars.length; i++) { c.fillText(chars[i], x, y); x += widths[i] + spacing; }
+    c.textAlign = align;
+    return total;
+  }
+  function ornament(c, W, y, half) {
+    c.save();
+    [-1, 1].forEach(function (d) {
+      var lg = c.createLinearGradient(W / 2 + d * 14, 0, W / 2 + d * half, 0);
+      lg.addColorStop(0, 'rgba(228,187,120,.82)'); lg.addColorStop(1, 'rgba(228,187,120,0)');
+      c.strokeStyle = lg; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(W / 2 + d * 14, y); c.lineTo(W / 2 + d * half, y); c.stroke();
+    });
+    c.fillStyle = '#e4bb78';
+    c.save(); c.translate(W / 2, y); c.rotate(Math.PI / 4); c.fillRect(-5, -5, 10, 10); c.restore();
+    c.restore();
+  }
+  function drawPureQr(cv, m) {
+    var n = m.getModuleCount(), quiet = 4, size = n + quiet * 2;
+    var scale = Math.max(4, Math.round(1080 / size));
+    var dim = size * scale;
+    cv.width = dim; cv.height = dim;
+    var c = cv.getContext('2d');
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, dim, dim);
+    c.fillStyle = '#081610';
+    for (var r = 0; r < n; r++) for (var col = 0; col < n; col++) {
+      if (m.isDark(r, col)) c.fillRect((quiet + col) * scale, (quiet + r) * scale, scale, scale);
+    }
+  }
+  function drawQrCard(cv, f, m) {
+    var W = 1080, H = 1240, e = effective(f);
+    cv.width = W; cv.height = H;
+    var c = cv.getContext('2d');
+    var bg = c.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#123629'); bg.addColorStop(0.52, '#0a2019'); bg.addColorStop(1, '#04100c');
+    c.fillStyle = bg; c.fillRect(0, 0, W, H);
+    var glow = c.createRadialGradient(W / 2, H * 0.24, 20, W / 2, H * 0.24, W * 0.72);
+    glow.addColorStop(0, 'rgba(236, 196, 124, .20)'); glow.addColorStop(0.55, 'rgba(40, 106, 80, .16)'); glow.addColorStop(1, 'rgba(4, 16, 12, 0)');
+    c.fillStyle = glow; c.fillRect(0, 0, W, H);
+    var seed = 20261225;
+    function rand() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+    for (var i = 0; i < 52; i++) {
+      var sx = rand() * W, sy = rand() * H, sr = 0.8 + rand() * 1.9, sa = 0.16 + rand() * 0.5;
+      c.fillStyle = 'rgba(255, 240, 205, ' + sa.toFixed(2) + ')';
+      c.beginPath(); c.arc(sx, sy, sr, 0, Math.PI * 2); c.fill();
+    }
+    c.strokeStyle = 'rgba(228, 187, 120, .62)'; c.lineWidth = 3; rr(c, 34, 34, W - 68, H - 68, 28); c.stroke();
+    c.strokeStyle = 'rgba(228, 187, 120, .24)'; c.lineWidth = 1.4; rr(c, 50, 50, W - 100, H - 100, 20); c.stroke();
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+
+    c.font = '500 25px "Cormorant Garamond", Georgia, "Times New Roman", serif';
+    c.fillStyle = 'rgba(232, 198, 134, .88)';
+    spacedText(c, 'A CHRISTMAS GIFT', W / 2, 104, 11);
+
+    c.font = '400 104px "Great Vibes", Georgia, cursive';
+    var tg = c.createLinearGradient(0, 140, 0, 232);
+    tg.addColorStop(0, '#fff3d6'); tg.addColorStop(0.5, '#e8c27a'); tg.addColorStop(1, '#b98b44');
+    c.fillStyle = tg;
+    c.fillText('Merry Christmas', W / 2, 186);
+
+    ornament(c, W, 246, 150);
+
+    var toText = 'To ' + e.to, toSize = 40;
+    var cnSerif = '"Songti SC", "STSong", "Noto Serif SC", "SimSun", serif';
+    c.font = '500 ' + toSize + 'px ' + cnSerif;
+    var tw = c.measureText(toText).width;
+    if (tw > 840) { toSize = Math.max(26, Math.floor(toSize * 840 / tw)); c.font = '500 ' + toSize + 'px ' + cnSerif; }
+    c.fillStyle = 'rgba(244, 234, 213, .94)';
+    c.fillText(toText, W / 2, 314);
+
+    var boxX = 250, boxY = 360, boxS = 580;
+    c.save();
+    c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 42; c.shadowOffsetY = 16;
+    rr(c, boxX, boxY, boxS, boxS, 34); c.fillStyle = '#fffdf8'; c.fill();
+    c.restore();
+    c.save();
+    rr(c, boxX, boxY, boxS, boxS, 34); c.clip();
+    c.fillStyle = '#fffdf8'; c.fillRect(boxX, boxY, boxS, boxS);
+    var n = m.getModuleCount(), quiet = 1, total = n + quiet * 2;
+    var innerS = boxS - 68;
+    var cell = Math.floor(innerS / total);
+    var real = cell * total, ox = boxX + (boxS - real) / 2 + quiet * cell, oy = boxY + (boxS - real) / 2 + quiet * cell;
+    c.fillStyle = '#081610';
+    for (var r = 0; r < n; r++) for (var col = 0; col < n; col++) {
+      if (m.isDark(r, col)) c.fillRect(ox + col * cell, oy + r * cell, cell, cell);
+    }
+    c.restore();
+    c.strokeStyle = 'rgba(160, 120, 60, .38)'; c.lineWidth = 2; rr(c, boxX, boxY, boxS, boxS, 34); c.stroke();
+
+    c.font = '500 33px ' + cnSerif;
+    c.fillStyle = 'rgba(246, 236, 215, .96)';
+    c.fillText('长按识别二维码 · 拆开你的星夜圣诞树', W / 2, 1008);
+    c.font = '500 22px "Cormorant Garamond", Georgia, serif';
+    c.fillStyle = 'rgba(228, 187, 120, .78)';
+    spacedText(c, 'WECHAT SCAN · MERRY CHRISTMAS', W / 2, 1058, 5);
+
+    ornament(c, W, 1106, 190);
+
+    c.font = '500 34px ' + cnSerif;
+    c.fillStyle = 'rgba(244, 234, 213, .9)';
+    spacedText(c, '圣诞快乐', W / 2, 1154, 12);
+  }
+
+  function refreshQR() {
+    var f = current(), e = effective(f), link = shareLink(f);
+    var seq = ++qrSeq;
+    function draw() {
+      if (seq !== qrSeq) return;
+      var m;
+      try {
+        var qr = qrcode(0, 'M');
+        qr.addData(link, 'Byte');
+        qr.make();
+        m = qr;
+      } catch (err) {
+        toast('生成二维码失败，请检查分享页地址是否正常');
+        return;
+      }
+      drawQrCard(qrCardCanvas, f, m);
+      drawPureQr(qrPureCanvas, m);
+      var cardUrl = qrCardCanvas.toDataURL('image/png');
+      var pureUrl = qrPureCanvas.toDataURL('image/png');
+      els.qrCardImg.src = cardUrl;
+      els.qrImg.src = pureUrl;
+      currentQr = { name: e.to, link: link, cardUrl: cardUrl, pureUrl: pureUrl };
+    }
+    if (document.fonts && document.fonts.load) {
+      Promise.all([
+        document.fonts.load('400 104px "Great Vibes"'),
+        document.fonts.load('500 40px "Cormorant Garamond"')
+      ]).then(draw, draw);
+    } else draw();
+  }
+
+  /* ---------------- copy / download ---------------- */
+  function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.left = '-999px'; ta.style.top = '0';
+    document.body.appendChild(ta);
+    ta.select(); ta.setSelectionRange(0, text.length);
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+  function copyText(text, okMsg) {
+    function done() { toast(okMsg || '已复制'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () {
+        if (legacyCopy(text)) done(); else toast('复制失败，请手动选中复制');
+      });
+    } else if (legacyCopy(text)) done();
+    else toast('复制失败，请手动选中复制');
+  }
+  function wechatText(f, link) {
+    var e = effective(f);
+    return '送你一棵星夜圣诞树 🎄\nTo ' + e.to + '：\n' + e.msg + '\n—— ' + e.from + '\n\n轻触下面的链接，启封你的专属贺卡：\n' + link;
+  }
+  function safeName(s) { return String(s || '朋友').replace(/[\\/:*?"<>|\s]/g, '').slice(0, 12) || '朋友'; }
+  function download(dataUrl, filename) {
+    if (!dataUrl) return;
+    try {
+      var a = document.createElement('a');
+      a.href = dataUrl; a.download = filename; a.rel = 'noopener';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      toast('已开始下载：' + filename);
+    } catch (e) { toast('当前浏览器不支持直接下载，请长按图片保存'); }
+  }
+
+  function onEdit() {
+    save();
+    els.saveState.textContent = '改动已自动保存';
+    render(false);
+    scheduleQR(160);
+  }
+
+  function init() {
+    els = {
+      friendList: $('friendList'), addFriend: $('addFriend'), to: $('fTo'), from: $('fFrom'), msg: $('fMsg'),
+      msgCount: $('msgCount'), saveState: $('saveState'),
+      pvCoverTo: $('pvCoverTo'), pvInnerTo: $('pvInnerTo'), pvMsg: $('pvMsg'), pvFrom: $('pvFrom'),
+      link: $('shareLink'), copyLink: $('copyLink'), copyWechat: $('copyWechat'), previewBtn: $('previewBtn'),
+      qrCardImg: $('qrCardImg'), qrImg: $('qrImg'), dlCard: $('dlCard'), dlPure: $('dlPure'),
+      base: $('baseUrl'), toast: $('toast')
+    };
+    load();
+    els.base.value = baseUrl;
+    render(true);
+
+    els.addFriend.addEventListener('click', addFriend);
+    els.to.addEventListener('input', function () { current().to = els.to.value.slice(0, 12); onEdit(); });
+    els.from.addEventListener('input', function () { current().from = els.from.value.slice(0, 12); onEdit(); });
+    els.msg.addEventListener('input', function () { current().msg = els.msg.value.slice(0, 80); onEdit(); });
+    els.base.addEventListener('input', function () { baseUrl = els.base.value.trim(); safeSet(LS_BASE, baseUrl); onEdit(); });
+    els.copyLink.addEventListener('click', function () {
+      var link = shareLink(current());
+      els.link.value = link;
+      try { els.link.select(); } catch (e) { /* ignore */ }
+      copyText(link, '专属链接已复制');
+    });
+    els.copyWechat.addEventListener('click', function () {
+      copyText(wechatText(current(), shareLink(current())), '微信发送话术已复制');
+    });
+    els.dlCard.addEventListener('click', function () {
+      if (currentQr.cardUrl) download(currentQr.cardUrl, '星夜圣诞树-贺卡二维码-' + safeName(currentQr.name) + '.png');
+    });
+    els.dlPure.addEventListener('click', function () {
+      if (currentQr.pureUrl) download(currentQr.pureUrl, '星夜圣诞树-二维码-' + safeName(currentQr.name) + '.png');
+    });
+    scheduleQR(0);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
+</body>
+</html>

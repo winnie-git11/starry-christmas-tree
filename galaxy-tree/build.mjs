@@ -83,3 +83,21 @@ for (const [token, content] of Object.entries(parts)) {
 const dest = join(root, 'index.html');
 writeFileSync(dest, out, 'utf8');
 console.log('built galaxy-tree/index.html', Math.round(statSync(dest).size / 1024) + ' KB');
+
+// Sender console (寄卡台): standalone page that edits recipients and generates per-friend links (#g=...) + QR PNGs.
+// Lives next to index.html in the deployed share root, and never needs a rebuild when adding a recipient.
+let editor = read('src/editor.html');
+const editorParts = {
+  '/*__FONT_CALLIG__*/': 'data:font/woff2;base64,' + b64('vendor/great-vibes-400.woff2'),
+  '/*__FONT_C5__*/': 'data:font/woff2;base64,' + b64('vendor/cormorant-500.woff2'),
+  '/*__FONT_C6__*/': 'data:font/woff2;base64,' + b64('vendor/cormorant-600.woff2'),
+  '/*__QRCODE__*/': read('vendor/qrcode.js').replace(/<\/script/gi, '<\\/script')
+};
+for (const [token, content] of Object.entries(editorParts)) {
+  const i = editor.indexOf(token);
+  if (i < 0) throw new Error('editor token missing: ' + token);
+  editor = editor.slice(0, i) + content + editor.slice(i + token.length);
+}
+const editorDest = join(root, 'editor.html');
+writeFileSync(editorDest, editor, 'utf8');
+console.log('built galaxy-tree/editor.html', Math.round(statSync(editorDest).size / 1024) + ' KB');
