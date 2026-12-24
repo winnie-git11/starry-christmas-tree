@@ -130,14 +130,22 @@ body.is-started .hero-script.is-dance .ltr { animation: ltrDance .82s cubic-bezi
 .gate-cover, .gate-card { touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .gate-cover > *, .gate-card > * { pointer-events: none; }
 .boot-note {
-  position: fixed; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 5;
-  display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border-radius: 999px;
-  border: 1px solid rgba(228, 187, 120, .26); background: rgba(4, 11, 12, .62); color: rgba(255, 236, 200, .86);
-  font-family: var(--font-cn); font-size: 11.5px; letter-spacing: .14em; white-space: nowrap;
-  opacity: 0; pointer-events: none; transition: opacity .4s ease;
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -46%); z-index: 30;
+  display: flex; align-items: center; gap: 12px; max-width: 86vw; padding: 16px 22px; border-radius: 14px;
+  border: 1px solid rgba(228, 187, 120, .32); background: rgba(5, 16, 13, .82);
+  color: rgba(255, 240, 210, .92); font-family: var(--font-cn); font-size: 14px; letter-spacing: .12em;
+  box-shadow: 0 24px 60px -24px rgba(0, 0, 0, .85), 0 0 60px -18px rgba(226, 184, 104, .35);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  opacity: 0; pointer-events: none; transition: opacity .45s ease, transform .45s ease;
 }
-.boot-note i { font-style: normal; color: var(--foil-hi); animation: noteBob 1.8s ease-in-out infinite; }
-body.is-scene-pending .boot-note { opacity: 1; }
+.boot-note i { font-style: normal; font-size: 20px; color: var(--foil-hi); animation: noteBob 1.8s ease-in-out infinite; flex: none; }
+.boot-note-txt { display: flex; flex-direction: column; gap: 3px; }
+.boot-note small { font-family: var(--font-ui); font-size: 10.5px; letter-spacing: .04em; color: rgba(244, 234, 213, .55); }
+body.is-scene-pending .boot-note { opacity: 1; transform: translate(-50%, -50%); }
+@media (max-width: 760px) {
+  .boot-note { padding: 14px 18px; font-size: 12.5px; gap: 10px; }
+  .boot-note small { font-size: 10px; }
+}
 
 /* Warm golden bloom expanding between cover unseal and cream inner card entrance */
 .gate-halo {
@@ -848,10 +856,73 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
     </button>
   </div>
 
-  <!-- tiny pre-boot gate fallback: keeps the cover card tappable even while the large scene bundle is still loading
-       (or in older in-app WebViews where a click on a button containing SVG can be swallowed). Fully ES5. -->
+  <!-- tiny pre-boot script (Fully ES5, executes right after the gate markup, before the heavy scene bundle):
+       1) reads the recipient payload from ?g= (or legacy #g=) and fills the cover / inner card / title immediately,
+          so even on a slow network the recipient sees THEIR name, blessing and signature from the very first paint;
+       2) keeps the cover card tappable even while the large scene bundle is still loading (or in older in-app
+          WebViews where a click on a button containing SVG can be swallowed). -->
   <script>
   (function () {
+    function cleanText(v, max) {
+      return String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
+    }
+    function utf8FromBin(bin) {
+      if (typeof TextDecoder !== 'undefined') {
+        try {
+          var bytes = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return new TextDecoder('utf-8').decode(bytes);
+        } catch (e) { /* fall through */ }
+      }
+      try { return decodeURIComponent(escape(bin)); } catch (e2) { return bin; }
+    }
+    function readShare() {
+      try {
+        var payload = '';
+        var sources = [location.search || '', location.hash || ''];
+        for (var s = 0; s < sources.length && !payload; s++) {
+          var raw = sources[s].replace(/^[?#]/, '');
+          if (!raw) continue;
+          var parts = raw.split('&');
+          for (var i = 0; i < parts.length; i++) {
+            var eq = parts[i].indexOf('=');
+            if (eq < 0) continue;
+            var k = parts[i].slice(0, eq).toLowerCase();
+            if (k === 'g' || k === 'gift') { payload = parts[i].slice(eq + 1); break; }
+          }
+        }
+        if (!payload) return null;
+        var dec = payload;
+        try { dec = decodeURIComponent(payload); } catch (e) { /* keep raw */ }
+        var b64 = dec.replace(/ /g, '+').replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        var obj = JSON.parse(utf8FromBin(atob(b64)));
+        if (!obj || typeof obj !== 'object' || Object.prototype.toString.call(obj) === '[object Array]') return null;
+        return {
+          to: cleanText(obj.t != null ? obj.t : obj.to, 24),
+          from: cleanText(obj.f != null ? obj.f : obj.from, 24),
+          msg: cleanText(obj.m != null ? obj.m : obj.msg, 160)
+        };
+      } catch (e) { return null; }
+    }
+    function applyShare() {
+      var share = readShare();
+      if (!share) return;
+      var to = share.to || '亲爱的朋友';
+      var from = share.from || '圣诞老人';
+      var msg = share.msg || '';
+      var coverTo = document.getElementById('coverTo');
+      if (coverTo) coverTo.textContent = 'To ' + to;
+      var gateTo = document.getElementById('gateTo');
+      if (gateTo) gateTo.textContent = 'To ' + to;
+      var gateMsg = document.getElementById('gateMsg');
+      if (gateMsg) { gateMsg.textContent = msg; gateMsg.style.display = msg ? '' : 'none'; }
+      var gateFrom = document.getElementById('gateFrom');
+      if (gateFrom) gateFrom.textContent = '—— ' + from;
+      document.title = '致' + to + ' · 星夜圣诞树';
+      window.__shareCard = share;
+    }
+    applyShare();
     var gate = document.getElementById('giftGate');
     var cover = document.getElementById('gateCover');
     var card = document.getElementById('gateCard');
@@ -909,7 +980,7 @@ details.lib summary i { font-family: var(--font-display); font-style: italic; fo
   })();
   </script>
 
-  <div class="boot-note" id="bootNote" aria-hidden="true"><i>✦</i> 正在点亮星夜圣诞树…</div>
+  <div class="boot-note" id="bootNote" aria-hidden="true"><i>✦</i><span class="boot-note-txt">正在点亮星夜圣诞树…<small>首次打开需要加载星空素材，请稍候</small></span></div>
 
   <header class="hero" id="hero">
     <h1 class="hero-script" id="heroScript" aria-label="Merry Christmas"></h1>
