@@ -158,6 +158,55 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .qr-btns .btn { width: 100%; padding: 0 8px; font-size: 12px; min-height: 34px; }
 .share-panel .field { margin-top: 14px; margin-bottom: 0; }
 
+/* ---------------- shared gift list editor ---------------- */
+.gifts-panel { grid-column: 1 / -1; }
+.gifts-head { flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+.gifts-head h2 { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
+.gifts-head h2 .gifts-sub { font-family: var(--font-ui); font-size: 11px; font-weight: 400; letter-spacing: .06em; color: #8a8170; }
+.gifts-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.gift-count { font-family: var(--font-ui); font-size: 11px; letter-spacing: .06em; color: #7d8472; padding: 0 4px; }
+.gifts-note { margin: 0 0 12px; font-size: 11.5px; line-height: 1.75; color: #6c6a5c; letter-spacing: .02em; }
+.gifts-note b { color: #3c4a40; font-weight: 600; }
+.gift-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(248px, 1fr)); gap: 10px; }
+.gift-card {
+  display: flex; gap: 10px; align-items: flex-start; padding: 10px; border-radius: 10px;
+  border: 1px solid rgba(166, 124, 54, .24); background: rgba(255, 252, 244, .68);
+  box-shadow: 0 8px 18px -16px rgba(50, 35, 15, .45);
+}
+.gift-thumb {
+  position: relative; width: 78px; height: 78px; flex: none; border-radius: 7px; overflow: hidden;
+  background: #0c1a22; box-shadow: 0 0 0 1px rgba(166, 124, 54, .34);
+}
+.gift-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.gift-replace {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 23px; border: 0; cursor: pointer;
+  background: rgba(6, 20, 15, .8); color: #f6e4bf; font-size: 10px; letter-spacing: .08em;
+  transition: background .18s;
+}
+.gift-replace:hover { background: rgba(6, 20, 15, .95); }
+.gift-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.gift-fields input {
+  width: 100%; border: 1px solid rgba(166, 124, 54, .3); border-radius: 5px; background: #fffdf8;
+  padding: 6px 8px; color: var(--ink); font-family: var(--font-kai); font-size: 12.5px; line-height: 1.45;
+}
+.gift-fields input.gift-name { font-family: var(--font-cn); font-weight: 600; font-size: 13px; }
+.gift-fields input.gift-note { font-size: 11.5px; color: #4c5a50; }
+.gift-fields input:focus { outline: none; border-color: #a67c36; box-shadow: 0 0 0 3px rgba(214, 174, 102, .2); }
+.gift-fields input::placeholder { color: #b0a794; }
+.gift-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 1px; }
+.gift-index { font-family: var(--font-ui); font-size: 10px; letter-spacing: .06em; color: #a09683; }
+.gift-del { border: 0; background: transparent; color: #a06852; font-size: 11px; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
+.gift-del:hover { color: #a64b32; background: rgba(166, 75, 50, .08); }
+.gift-empty {
+  padding: 22px 14px; text-align: center; border-radius: 10px; border: 1px dashed rgba(166, 124, 54, .4);
+  background: rgba(255, 252, 244, .45); font-size: 12px; line-height: 1.8; color: #7b7462;
+}
+.gift-publish { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(166, 124, 54, .18); }
+.gift-publish .btn.big { min-height: 40px; padding: 0 20px; font-size: 13.5px; }
+.gift-publish-hint { flex: 1; min-width: 220px; font-size: 11px; line-height: 1.7; color: #8a8170; }
+.gift-file-note { margin-top: 6px; font-size: 11px; color: #a06852; display: none; }
+.gift-file-note.is-on { display: block; }
+
 .foot { margin-top: 18px; text-align: center; font-size: 11px; letter-spacing: .12em; color: rgba(244, 234, 213, .42); }
 .toast {
   position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 12px);
@@ -185,6 +234,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
   .qr-pure-frame { display: none; }
   .panel-head h2 { font-size: 16px; }
   .btn { min-height: 38px; }
+  .gifts-actions { width: 100%; }
+  .gift-grid { grid-template-columns: 1fr; }
+  .gift-thumb { width: 76px; height: 76px; }
+  .gift-publish .btn.big { width: 100%; }
 }
 @media (max-width: 380px) {
   .mini-cards { grid-template-columns: 1fr; }
@@ -288,12 +341,34 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
       </label>
       <p class="hint">名字、祝福语和署名会编码在链接的 <code>#g=</code> 后面，主页面 HTML 始终保持通用版本，因此新增或修改朋友不需要重新部署。</p>
     </section>
+
+    <section class="panel gifts-panel" id="giftsPanel" aria-label="礼物清单">
+      <div class="panel-head gifts-head">
+        <h2>礼物清单 <span class="gifts-sub">所有收礼链接共用 · 圣诞老人随机挑 1 件放进树下礼盒</span></h2>
+        <div class="gifts-actions">
+          <span class="gift-count" id="giftCount">0 / 8</span>
+          <button class="btn" id="giftReset" type="button">恢复默认礼物</button>
+          <button class="btn" id="giftClear" type="button">清空全部</button>
+          <button class="btn dark" id="giftAdd" type="button">＋ 添加礼物（上传图片）</button>
+        </div>
+      </div>
+      <p class="gifts-note">要换掉整份礼物清单：先点「清空全部」，再点「添加礼物」上传你的新图片（支持一次多选，最多 8 件），并改好每件礼物的<b>名字</b>和<b>拆开时的留言</b>。改动只保存在当前浏览器；换好后点最下方的<b>「生成新版通用主页 index.html」</b>，用新文件替换线上部署的 index.html，即可对所有朋友生效——专属链接和二维码都保持不变。</p>
+      <div class="gift-grid" id="giftGrid"></div>
+      <div class="gift-empty" id="giftEmpty" hidden>礼物清单现在是空的。点右上角「＋ 添加礼物（上传图片）」放入新礼物（至少 1 件，最多 8 件），或点「恢复默认礼物」还原默认清单。</div>
+      <div class="gift-publish">
+        <button class="btn gold big" id="publishIndex" type="button">生成新版通用主页 index.html</button>
+        <span class="gift-publish-hint" id="publishHint">生成的 index.html 会包含当前这份礼物清单（保留页面其余效果）。下载后替换线上部署目录里的 index.html（或发给你的部署助手）；已有的朋友专属链接、二维码无需更换。</span>
+      </div>
+      <p class="gift-file-note" id="giftLocalNote">提示：当前是本地文件方式打开，浏览器会拦截读取 index.html；要生成新版主页，请打开线上寄卡台（…/christmas-tree-gift/editor.html）或在本地 HTTP 服务下使用。</p>
+      <input id="giftFile" type="file" accept="image/*" multiple hidden>
+    </section>
   </main>
 
   <footer class="foot">星夜圣诞树 · 寄卡台 · 链接与二维码均在本机生成，离线可用</footer>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script type="application/json" id="editor-default-gifts">/*__DEFAULT_GIFTS__*/</script>
 <script>/*__QRCODE__*/</script>
 <script>
 (function () {
@@ -302,7 +377,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
   var LS_FRIENDS = 'starry-christmas-editor-friends-v1';
   var LS_ACTIVE = 'starry-christmas-editor-active-v1';
   var LS_BASE = 'starry-christmas-editor-base-v1';
+  var LS_GIFTS = 'starry-christmas-editor-gifts-v1';
   var friends = [], activeId = '', baseUrl = '', toastTimer = 0, qrTimer = 0, qrSeq = 0;
+  var gifts = [], defaultGifts = [], giftFileTarget = null, giftSaveTimer = 0, publishing = false;
   var els = {};
   var currentQr = { name: '朋友', link: '', cardUrl: '', pureUrl: '' };
   var qrCardCanvas = document.createElement('canvas');
@@ -648,6 +725,225 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
     } catch (e) { toast('当前浏览器不支持直接下载，请长按图片保存'); }
   }
 
+  /* ---------------- shared gift list editor ---------------- */
+  function isGiftData(g) { return !!(g && typeof g.data === 'string' && /^data:image\//i.test(g.data)); }
+  function cleanGiftName(v) { return String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, 12); }
+  function cleanGiftNote(v) { return String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, 40); }
+  function cloneGift(g, i) {
+    return {
+      id: String(g && g.id || ('g' + Date.now() + i + Math.floor(Math.random() * 999))),
+      name: cleanGiftName(g && g.name) || '一份礼物',
+      note: cleanGiftNote(g && g.note),
+      data: String(g && g.data || '')
+    };
+  }
+  function loadGifts() {
+    defaultGifts = [];
+    try {
+      var rawDef = document.getElementById('editor-default-gifts');
+      var arr = JSON.parse(rawDef ? rawDef.textContent : '[]');
+      if (Array.isArray(arr)) defaultGifts = arr.filter(isGiftData).slice(0, 8).map(cloneGift);
+    } catch (e) { defaultGifts = []; }
+    var saved = safeGet(LS_GIFTS);
+    if (saved != null) {
+      try {
+        var parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          gifts = parsed.filter(isGiftData).slice(0, 8).map(cloneGift);
+          return;
+        }
+      } catch (e) { /* corrupt storage: restore defaults */ }
+    }
+    gifts = defaultGifts.map(cloneGift);
+  }
+  function saveGiftsNow() {
+    clearTimeout(giftSaveTimer);
+    safeSet(LS_GIFTS, JSON.stringify(gifts));
+  }
+  function scheduleSaveGifts() {
+    clearTimeout(giftSaveTimer);
+    giftSaveTimer = setTimeout(saveGiftsNow, 220);
+  }
+  function renderGifts() {
+    var grid = els.giftGrid; if (!grid) return;
+    grid.innerHTML = '';
+    var n = gifts.length;
+    els.giftCount.textContent = n + ' / 8';
+    els.giftEmpty.hidden = n > 0;
+    grid.style.display = n ? '' : 'none';
+    els.giftAdd.disabled = n >= 8;
+    els.publishIndex.disabled = n === 0 || publishing;
+    gifts.forEach(function (g, i) {
+      var card = document.createElement('div');
+      card.className = 'gift-card'; card.setAttribute('data-gift-id', g.id);
+      var thumb = document.createElement('div'); thumb.className = 'gift-thumb';
+      var im = document.createElement('img'); im.src = g.data; im.alt = g.name || '礼物'; thumb.appendChild(im);
+      var rep = document.createElement('button');
+      rep.type = 'button'; rep.className = 'gift-replace'; rep.textContent = '换图'; rep.setAttribute('aria-label', '更换这件礼物的图片');
+      rep.addEventListener('click', function () { openGiftFile(g.id); });
+      thumb.appendChild(rep);
+      card.appendChild(thumb);
+      var fields = document.createElement('div'); fields.className = 'gift-fields';
+      var name = document.createElement('input');
+      name.type = 'text'; name.className = 'gift-name'; name.maxLength = 12; name.placeholder = '礼物名字（12 字内）'; name.value = g.name;
+      name.addEventListener('input', function () { g.name = name.value.slice(0, 12); scheduleSaveGifts(); });
+      var note = document.createElement('input');
+      note.type = 'text'; note.className = 'gift-note'; note.maxLength = 40; note.placeholder = '拆开时的留言（可选，40 字内）'; note.value = g.note;
+      note.addEventListener('input', function () { g.note = note.value.slice(0, 40); scheduleSaveGifts(); });
+      fields.appendChild(name); fields.appendChild(note);
+      var foot = document.createElement('div'); foot.className = 'gift-card-foot';
+      var idx = document.createElement('span'); idx.className = 'gift-index'; idx.textContent = '礼物 ' + (i + 1);
+      var del = document.createElement('button'); del.type = 'button'; del.className = 'gift-del'; del.textContent = '移除';
+      del.setAttribute('aria-label', '移除礼物 ' + (g.name || '')); del.addEventListener('click', function () {
+        gifts.splice(i, 1); saveGiftsNow(); renderGifts(); toast('已移除这件礼物');
+      });
+      foot.appendChild(idx); foot.appendChild(del); fields.appendChild(foot);
+      card.appendChild(fields);
+      grid.appendChild(card);
+    });
+  }
+  function openGiftFile(id) {
+    giftFileTarget = id || null;
+    els.giftFile.multiple = !giftFileTarget;
+    els.giftFile.value = '';
+    try { els.giftFile.click(); } catch (e) { /* ignore */ }
+  }
+  function loadGiftImage(url) {
+    return new Promise(function (resolve, reject) {
+      var im = new Image();
+      im.onload = function () { resolve(im); };
+      im.onerror = function () { reject(new Error('image decode failed')); };
+      im.src = url;
+    });
+  }
+  async function processGiftImage(file) {
+    var url = URL.createObjectURL(file);
+    var img;
+    try { img = await loadGiftImage(url); }
+    finally { setTimeout(function () { URL.revokeObjectURL(url); }, 1500); }
+    var iw = img.naturalWidth || img.width || 1, ih = img.naturalHeight || img.height || 1;
+    var sc = Math.min(1, 760 / Math.max(iw, ih));
+    var cw = Math.max(1, Math.round(iw * sc)), ch = Math.max(1, Math.round(ih * sc));
+    var c = document.createElement('canvas'); c.width = cw; c.height = ch;
+    var x = c.getContext('2d');
+    x.fillStyle = '#101a22'; x.fillRect(0, 0, cw, ch);
+    x.drawImage(img, 0, 0, cw, ch);
+    return {
+      id: 'g' + Date.now() + Math.floor(Math.random() * 999),
+      name: '一份神秘礼物',
+      note: '拆开看看是什么吧。',
+      data: c.toDataURL('image/jpeg', 0.85)
+    };
+  }
+  async function onGiftFiles() {
+    var files = Array.prototype.slice.call(els.giftFile.files || []);
+    els.giftFile.value = '';
+    if (!files.length) return;
+    if (giftFileTarget) {
+      var targetId = giftFileTarget; giftFileTarget = null;
+      var target = null;
+      for (var k = 0; k < gifts.length; k++) if (gifts[k].id === targetId) target = gifts[k];
+      var f0 = files[0];
+      if (!target || !f0 || !/^image\//.test(f0.type)) return;
+      try {
+        var rep = await processGiftImage(f0);
+        target.data = rep.data;
+        saveGiftsNow(); renderGifts(); toast('已更换图片');
+      } catch (e) { toast('这张图片没能读取，换一张试试'); }
+      return;
+    }
+    var added = 0, failed = 0;
+    for (var i = 0; i < files.length; i++) {
+      if (gifts.length >= 8) { toast('最多准备 8 件礼物'); break; }
+      var f = files[i];
+      if (!/^image\//.test(f.type)) { failed++; continue; }
+      try {
+        var item = await processGiftImage(f);
+        var base = String(f.name || '').replace(/\.[^.]+$/, '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 12);
+        if (base) item.name = base;
+        gifts.push(item); added++;
+      } catch (e) { failed++; }
+    }
+    if (added) {
+      saveGiftsNow(); renderGifts();
+      toast('已添加 ' + added + ' 件礼物，记得改名字和留言');
+    } else if (failed) toast('这些图片没能读取，换几张试试');
+  }
+  function loadIndexText() {
+    var base = location.href.split('#')[0].split('?')[0];
+    var url = new URL('index.html', base).href + '?ts=' + Date.now();
+    function viaXhr() {
+      return new Promise(function (resolve, reject) {
+        try {
+          var x = new XMLHttpRequest();
+          x.open('GET', url, true);
+          x.onload = function () {
+            if ((x.status >= 200 && x.status < 300) || (x.status === 0 && x.responseText)) resolve(x.responseText);
+            else reject(new Error('xhr ' + x.status));
+          };
+          x.onerror = function () { reject(new Error('xhr network error')); };
+          x.send();
+        } catch (e) { reject(e); }
+      });
+    }
+    if (typeof fetch === 'function') {
+      return fetch(url, { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw new Error('http ' + r.status);
+        return r.text();
+      }).catch(function () { return viaXhr(); });
+    }
+    return viaXhr();
+  }
+  async function publishNewIndex() {
+    if (publishing) return;
+    if (!gifts.length) { toast('请至少添加 1 件礼物后再生成'); return; }
+    publishing = true;
+    var oldLabel = els.publishIndex.textContent;
+    els.publishIndex.disabled = true; els.publishIndex.textContent = '正在生成…';
+    try {
+      var html = await loadIndexText();
+      var startTag = '<script type="application/json" id="gift-data">';
+      var endTag = '</' + 'script>';
+      var a = html.indexOf(startTag);
+      if (a < 0) throw new Error('index.html 中未找到礼物数据');
+      var b = html.indexOf(endTag, a);
+      if (b < 0) throw new Error('index.html 礼物数据不完整');
+      var data = JSON.parse(html.slice(a + startTag.length, b));
+      if (!data || typeof data !== 'object') throw new Error('礼物数据格式异常');
+      data.v = 2; data.exported = true;
+      data.gifts = gifts.map(function (g) {
+        return {
+          id: g.id || ('g' + Date.now()),
+          name: cleanGiftName(g.name) || '一份礼物',
+          note: cleanGiftNote(g.note),
+          data: g.data
+        };
+      });
+      var json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+      var out = html.slice(0, a + startTag.length) + json + html.slice(b);
+      if (out.length > 5.6 * 1024 * 1024) {
+        toast('新版主页超过约 5.5 MB，图片太大了；请换小一点的图片或减少礼物数量', 4600);
+        return;
+      }
+      var blob = new Blob([out], { type: 'text/html;charset=utf-8' });
+      var objUrl = URL.createObjectURL(blob);
+      var dl = document.createElement('a');
+      dl.href = objUrl; dl.download = 'index.html'; dl.rel = 'noopener';
+      document.body.appendChild(dl); dl.click(); dl.remove();
+      setTimeout(function () { URL.revokeObjectURL(objUrl); }, 8000);
+      var kb = Math.round(blob.size / 1024);
+      toast('已生成新版 index.html（' + kb + ' KB）', 3600);
+      els.publishHint.textContent = '已生成新版 index.html（' + kb + ' KB）：用它替换线上部署目录里的 index.html（或发给你的部署助手），所有朋友专属链接与二维码保持不变。';
+    } catch (err) {
+      console.error(err);
+      toast('读取主页失败：请通过线上寄卡台打开后再生成，或刷新重试', 4200);
+    } finally {
+      publishing = false;
+      els.publishIndex.textContent = oldLabel || '生成新版通用主页 index.html';
+      els.publishIndex.disabled = !gifts.length;
+    }
+  }
+
   function onEdit() {
     save();
     els.saveState.textContent = '改动已自动保存';
@@ -662,11 +958,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
       pvCoverTo: $('pvCoverTo'), pvInnerTo: $('pvInnerTo'), pvMsg: $('pvMsg'), pvFrom: $('pvFrom'),
       link: $('shareLink'), copyLink: $('copyLink'), copyWechat: $('copyWechat'), previewBtn: $('previewBtn'),
       qrCardImg: $('qrCardImg'), qrImg: $('qrImg'), dlCard: $('dlCard'), dlPure: $('dlPure'),
-      base: $('baseUrl'), toast: $('toast')
+      base: $('baseUrl'), toast: $('toast'),
+      giftGrid: $('giftGrid'), giftEmpty: $('giftEmpty'), giftCount: $('giftCount'), giftAdd: $('giftAdd'),
+      giftClear: $('giftClear'), giftReset: $('giftReset'), giftFile: $('giftFile'),
+      publishIndex: $('publishIndex'), publishHint: $('publishHint'), giftLocalNote: $('giftLocalNote')
     };
     load();
+    loadGifts();
     els.base.value = baseUrl;
     render(true);
+    renderGifts();
+    if (location.protocol === 'file:') els.giftLocalNote.classList.add('is-on');
 
     els.addFriend.addEventListener('click', addFriend);
     els.to.addEventListener('input', function () { current().to = els.to.value.slice(0, 12); onEdit(); });
@@ -688,6 +990,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
     els.dlPure.addEventListener('click', function () {
       if (currentQr.pureUrl) download(currentQr.pureUrl, '星夜圣诞树-二维码-' + safeName(currentQr.name) + '.png');
     });
+    els.giftAdd.addEventListener('click', function () { if (gifts.length < 8) openGiftFile(null); });
+    els.giftFile.addEventListener('change', onGiftFiles);
+    els.giftClear.addEventListener('click', function () {
+      gifts = []; saveGiftsNow(); renderGifts();
+      toast('已清空礼物清单，点「添加礼物」上传新礼物');
+    });
+    els.giftReset.addEventListener('click', function () {
+      gifts = defaultGifts.map(cloneGift); saveGiftsNow(); renderGifts();
+      toast('已恢复为默认礼物');
+    });
+    els.publishIndex.addEventListener('click', publishNewIndex);
     scheduleQR(0);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

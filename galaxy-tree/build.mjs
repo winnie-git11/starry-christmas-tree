@@ -91,7 +91,8 @@ const editorParts = {
   '/*__FONT_CALLIG__*/': 'data:font/woff2;base64,' + b64('vendor/great-vibes-400.woff2'),
   '/*__FONT_C5__*/': 'data:font/woff2;base64,' + b64('vendor/cormorant-500.woff2'),
   '/*__FONT_C6__*/': 'data:font/woff2;base64,' + b64('vendor/cormorant-600.woff2'),
-  '/*__QRCODE__*/': read('vendor/qrcode.js').replace(/<\/script/gi, '<\\/script')
+  '/*__QRCODE__*/': read('vendor/qrcode.js').replace(/<\/script/gi, '<\\/script'),
+  '/*__DEFAULT_GIFTS__*/': JSON.stringify(defaultGifts).replace(/</g, '\\u003c')
 };
 for (const [token, content] of Object.entries(editorParts)) {
   const i = editor.indexOf(token);
