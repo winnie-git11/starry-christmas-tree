@@ -100,6 +100,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
 .field input:focus, .field textarea:focus { outline: none; border-color: #a67c36; box-shadow: 0 0 0 3px rgba(214, 174, 102, .22); background: #fffefa; }
 .field.small input { font-family: var(--font-ui); font-size: 11px; padding: 7px 9px; color: #5a5f55; }
 .field input::placeholder, .field textarea::placeholder { color: #b0a794; }
+.pick-line {
+  margin: -2px 0 12px; padding: 7px 10px; border-radius: 6px;
+  background: rgba(166, 124, 54, .09); border: 1px solid rgba(166, 124, 54, .18);
+  font-size: 11.5px; line-height: 1.6; color: #665c49; letter-spacing: .02em;
+}
+.pick-line b { color: #2b3e2f; font-family: var(--font-cn); font-weight: 600; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 14px;
@@ -285,6 +291,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
         <span>署名 · From</span>
         <input id="fFrom" type="text" maxlength="12" placeholder="你的署名" autocomplete="off">
       </label>
+      <p class="pick-line" id="pickNote">固定礼物：读取中…</p>
       <div class="preview-stage">
         <div class="preview-stage-head"><span>实时预览</span><span>收礼人打开后看到的两步贺卡</span></div>
         <div class="mini-cards">
@@ -2719,9 +2726,45 @@ var qrcode = function() {
     }
     return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
+  function fnv1aHash(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+  function friendIdentity(f) {
+    var e = effective(f);
+    function norm(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
+    return norm(e.to) + String.fromCharCode(1) + norm(e.from) + String.fromCharCode(1) + norm(e.msg);
+  }
+  function hashPickFor(f, n) {
+    return n > 0 ? fnv1aHash(friendIdentity(f)) % n : 0;
+  }
+  function hasValidPick(f) {
+    return !!(f && typeof f.k === 'number' && isFinite(f.k) && f.k >= 0);
+  }
+  function assignedGiftIndex(f) {
+    if (!hasValidPick(f)) f.k = hashPickFor(f, gifts.length || 7);
+    return Math.floor(f.k) % (gifts.length || 7);
+  }
+  function ensureFriendPicks() {
+    var n = gifts.length || 7, changed = false;
+    friends.forEach(function (f) {
+      if (!hasValidPick(f)) {
+        // friends created before per-link gift picks keep the gift their legacy link already resolves to
+        f.k = hashPickFor(f, n);
+        changed = true;
+      }
+    });
+    if (changed) save();
+  }
   function shareLink(f) {
     var e = effective(f);
-    var payload = b64url(JSON.stringify({ v: 1, t: e.to, f: e.from, m: e.msg }));
+    var n = gifts.length || 7;
+    if (!hasValidPick(f)) f.k = hashPickFor(f, n);
+    var payload = b64url(JSON.stringify({ v: 1, t: e.to, f: e.from, m: e.msg, k: Math.floor(f.k) }));
     return normBase(baseUrl) + '?g=' + payload;
   }
   function load() {
@@ -2729,11 +2772,13 @@ var qrcode = function() {
       var raw = JSON.parse(safeGet(LS_FRIENDS) || 'null');
       if (raw && raw.length) {
         friends = raw.map(function (f) {
+          var kv = (f.k != null && f.k !== '') ? Number(f.k) : NaN;
           return {
             id: String(f.id || uid()),
             to: String(f.to == null ? '' : f.to).slice(0, 12),
             from: String(f.from == null ? '' : f.from).slice(0, 12),
-            msg: String(f.msg == null ? '' : f.msg).slice(0, 80)
+            msg: String(f.msg == null ? '' : f.msg).slice(0, 80),
+            k: (isFinite(kv) && kv >= 0) ? Math.floor(kv) : null
           };
         });
       }
@@ -2797,6 +2842,18 @@ var qrcode = function() {
     var link = shareLink(f);
     els.link.value = link;
     els.previewBtn.href = link;
+    if (els.pickNote) {
+      if (gifts.length) {
+        var gift = gifts[assignedGiftIndex(f) % gifts.length];
+        els.pickNote.innerHTML = '';
+        els.pickNote.appendChild(document.createTextNode('固定礼物：'));
+        var b = document.createElement('b'); b.textContent = gift.name || '一份礼物';
+        els.pickNote.appendChild(b);
+        els.pickNote.appendChild(document.createTextNode(' · 扫码首次与以后每次打开的礼物都相同'));
+      } else {
+        els.pickNote.textContent = '固定礼物：请先在下方「礼物清单」添加礼物。';
+      }
+    }
   }
 
   function render(fillInputs) {
@@ -2820,7 +2877,7 @@ var qrcode = function() {
   function addFriend() {
     var e = effective(current());
     var n = friends.length + 1;
-    var f = { id: uid(), to: '朋友 ' + n, from: e.from, msg: '' };
+    var f = { id: uid(), to: '朋友 ' + n, from: e.from, msg: '', k: Math.floor(Math.random() * Math.max(1, gifts.length)) };
     friends.push(f); activeId = f.id; save(); render(true); scheduleQR(0);
     try { els.to.focus(); els.to.select(); } catch (err) { /* ignore */ }
   }
@@ -2829,7 +2886,7 @@ var qrcode = function() {
     for (var i = 0; i < friends.length; i++) if (friends[i].id === id) idx = i;
     if (idx < 0) return;
     if (friends.length <= 1) {
-      friends[0] = { id: uid(), to: '', from: '', msg: '' };
+      friends[0] = { id: uid(), to: '', from: '', msg: '', k: Math.floor(Math.random() * Math.max(1, gifts.length)) };
       activeId = friends[0].id;
     } else {
       friends.splice(idx, 1);
@@ -3121,6 +3178,7 @@ var qrcode = function() {
       card.appendChild(fields);
       grid.appendChild(card);
     });
+    if (els.pickNote) updatePreview();
   }
   function openGiftFile(id) {
     giftFileTarget = id || null;
@@ -3297,7 +3355,7 @@ var qrcode = function() {
   function init() {
     els = {
       friendList: $('friendList'), addFriend: $('addFriend'), to: $('fTo'), from: $('fFrom'), msg: $('fMsg'),
-      msgCount: $('msgCount'), saveState: $('saveState'),
+      msgCount: $('msgCount'), saveState: $('saveState'), pickNote: $('pickNote'),
       pvCoverTo: $('pvCoverTo'), pvInnerTo: $('pvInnerTo'), pvMsg: $('pvMsg'), pvFrom: $('pvFrom'),
       link: $('shareLink'), copyLink: $('copyLink'), copyWechat: $('copyWechat'), previewBtn: $('previewBtn'),
       qrCardImg: $('qrCardImg'), qrImg: $('qrImg'), dlCard: $('dlCard'), dlPure: $('dlPure'),
@@ -3310,6 +3368,7 @@ var qrcode = function() {
     loadGifts();
     giftEmptyDefaultText = els.giftEmpty.textContent;
     els.base.value = baseUrl;
+    ensureFriendPicks();
     render(true);
     renderGifts();
     syncOnlineDefaults();
