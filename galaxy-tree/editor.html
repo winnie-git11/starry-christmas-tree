@@ -348,14 +348,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visib
         <h2>礼物清单 <span class="gifts-sub">所有收礼链接共用 · 圣诞老人随机挑 1 件放进树下礼盒</span></h2>
         <div class="gifts-actions">
           <span class="gift-count" id="giftCount">0 / 8</span>
-          <button class="btn" id="giftReset" type="button">恢复默认礼物</button>
+          <button class="btn" id="giftReset" type="button">恢复线上清单</button>
           <button class="btn" id="giftClear" type="button">清空全部</button>
           <button class="btn dark" id="giftAdd" type="button">＋ 添加礼物（上传图片）</button>
         </div>
       </div>
-      <p class="gifts-note">要换掉整份礼物清单：先点「清空全部」，再点「添加礼物」上传你的新图片（支持一次多选，最多 8 件），并改好每件礼物的<b>名字</b>和<b>拆开时的留言</b>。改动只保存在当前浏览器；换好后点最下方的<b>「生成新版通用主页 index.html」</b>，用新文件替换线上部署的 index.html，即可对所有朋友生效——专属链接和二维码都保持不变。</p>
+      <p class="gifts-note">要换掉整份礼物清单：先点「清空全部」，再点「添加礼物」上传你的新图片（支持一次多选，最多 8 件），并改好每件礼物的<b>名字</b>和<b>拆开时的留言</b>。打开寄卡台时会自动读取线上当前的礼物清单；改动先保存在当前浏览器，换好后点最下方的<b>「生成新版通用主页 index.html」</b>，用新文件替换线上部署的 index.html，即可对所有朋友生效——专属链接和二维码都保持不变。</p>
       <div class="gift-grid" id="giftGrid"></div>
-      <div class="gift-empty" id="giftEmpty" hidden>礼物清单现在是空的。点右上角「＋ 添加礼物（上传图片）」放入新礼物（至少 1 件，最多 8 件），或点「恢复默认礼物」还原默认清单。</div>
+      <div class="gift-empty" id="giftEmpty" hidden>礼物清单现在是空的。点右上角「＋ 添加礼物（上传图片）」放入新礼物（至少 1 件，最多 8 件），或点「恢复线上清单」还原线上当前的礼物清单。</div>
       <div class="gift-publish">
         <button class="btn gold big" id="publishIndex" type="button">生成新版通用主页 index.html</button>
         <span class="gift-publish-hint" id="publishHint">生成的 index.html 会包含当前这份礼物清单（保留页面其余效果）。下载后替换线上部署目录里的 index.html（或发给你的部署助手）；已有的朋友专属链接、二维码无需更换。</span>
@@ -2678,6 +2678,7 @@ var qrcode = function() {
   var LS_GIFTS = 'starry-christmas-editor-gifts-v1';
   var friends = [], activeId = '', baseUrl = '', toastTimer = 0, qrTimer = 0, qrSeq = 0;
   var gifts = [], defaultGifts = [], giftFileTarget = null, giftSaveTimer = 0, publishing = false;
+  var giftDraftSaved = false, giftDirty = false, onlineGiftsPromise = null;
   var els = {};
   var currentQr = { name: '朋友', link: '', cardUrl: '', pureUrl: '' };
   var qrCardCanvas = document.createElement('canvas');
@@ -3048,11 +3049,32 @@ var qrcode = function() {
         var parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
           gifts = parsed.filter(isGiftData).slice(0, 8).map(cloneGift);
+          giftDraftSaved = true;
           return;
         }
       } catch (e) { /* corrupt storage: restore defaults */ }
     }
     gifts = defaultGifts.map(cloneGift);
+  }
+  function parseGiftsFromHtml(html) {
+    var startTag = '<script type="application/json" id="gift-data">';
+    var a = html.indexOf(startTag);
+    if (a < 0) return null;
+    var b = html.indexOf('</' + 'script>', a);
+    if (b < 0) return null;
+    var data = JSON.parse(html.slice(a + startTag.length, b));
+    if (!data || typeof data !== 'object' || !Array.isArray(data.gifts)) return null;
+    var arr = data.gifts.filter(isGiftData).slice(0, 8).map(cloneGift);
+    return arr.length ? arr : null;
+  }
+  function fetchOnlineGifts() {
+    if (onlineGiftsPromise) return onlineGiftsPromise;
+    var p = loadIndexText().then(function (html) {
+      return parseGiftsFromHtml(html);
+    }).catch(function () { return null; });
+    onlineGiftsPromise = p;
+    p.then(function (val) { if (!val && onlineGiftsPromise === p) onlineGiftsPromise = null; });
+    return p;
   }
   function saveGiftsNow() {
     clearTimeout(giftSaveTimer);
@@ -3084,16 +3106,16 @@ var qrcode = function() {
       var fields = document.createElement('div'); fields.className = 'gift-fields';
       var name = document.createElement('input');
       name.type = 'text'; name.className = 'gift-name'; name.maxLength = 12; name.placeholder = '礼物名字（12 字内）'; name.value = g.name;
-      name.addEventListener('input', function () { g.name = name.value.slice(0, 12); scheduleSaveGifts(); });
+      name.addEventListener('input', function () { g.name = name.value.slice(0, 12); giftDirty = true; scheduleSaveGifts(); });
       var note = document.createElement('input');
       note.type = 'text'; note.className = 'gift-note'; note.maxLength = 40; note.placeholder = '拆开时的留言（可选，40 字内）'; note.value = g.note;
-      note.addEventListener('input', function () { g.note = note.value.slice(0, 40); scheduleSaveGifts(); });
+      note.addEventListener('input', function () { g.note = note.value.slice(0, 40); giftDirty = true; scheduleSaveGifts(); });
       fields.appendChild(name); fields.appendChild(note);
       var foot = document.createElement('div'); foot.className = 'gift-card-foot';
       var idx = document.createElement('span'); idx.className = 'gift-index'; idx.textContent = '礼物 ' + (i + 1);
       var del = document.createElement('button'); del.type = 'button'; del.className = 'gift-del'; del.textContent = '移除';
       del.setAttribute('aria-label', '移除礼物 ' + (g.name || '')); del.addEventListener('click', function () {
-        gifts.splice(i, 1); saveGiftsNow(); renderGifts(); toast('已移除这件礼物');
+        gifts.splice(i, 1); giftDirty = true; saveGiftsNow(); renderGifts(); toast('已移除这件礼物');
       });
       foot.appendChild(idx); foot.appendChild(del); fields.appendChild(foot);
       card.appendChild(fields);
@@ -3145,7 +3167,7 @@ var qrcode = function() {
       if (!target || !f0 || !/^image\//.test(f0.type)) return;
       try {
         var rep = await processGiftImage(f0);
-        target.data = rep.data;
+        target.data = rep.data; giftDirty = true;
         saveGiftsNow(); renderGifts(); toast('已更换图片');
       } catch (e) { toast('这张图片没能读取，换一张试试'); }
       return;
@@ -3159,7 +3181,7 @@ var qrcode = function() {
         var item = await processGiftImage(f);
         var base = String(f.name || '').replace(/\.[^.]+$/, '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 12);
         if (base) item.name = base;
-        gifts.push(item); added++;
+        gifts.push(item); added++; giftDirty = true;
       } catch (e) { failed++; }
     }
     if (added) {
@@ -3242,6 +3264,18 @@ var qrcode = function() {
     }
   }
 
+  function syncOnlineDefaults() {
+    fetchOnlineGifts().then(function (online) {
+      if (!online || !online.length) return;
+      defaultGifts = online;
+      if (!giftDraftSaved && !giftDirty) {
+        gifts = defaultGifts.map(cloneGift);
+        saveGiftsNow();
+        renderGifts();
+      }
+    });
+  }
+
   function onEdit() {
     save();
     els.saveState.textContent = '改动已自动保存';
@@ -3266,6 +3300,7 @@ var qrcode = function() {
     els.base.value = baseUrl;
     render(true);
     renderGifts();
+    syncOnlineDefaults();
     if (location.protocol === 'file:') els.giftLocalNote.classList.add('is-on');
 
     els.addFriend.addEventListener('click', addFriend);
@@ -3291,12 +3326,19 @@ var qrcode = function() {
     els.giftAdd.addEventListener('click', function () { if (gifts.length < 8) openGiftFile(null); });
     els.giftFile.addEventListener('change', onGiftFiles);
     els.giftClear.addEventListener('click', function () {
-      gifts = []; saveGiftsNow(); renderGifts();
+      gifts = []; giftDirty = true; saveGiftsNow(); renderGifts();
       toast('已清空礼物清单，点「添加礼物」上传新礼物');
     });
     els.giftReset.addEventListener('click', function () {
-      gifts = defaultGifts.map(cloneGift); saveGiftsNow(); renderGifts();
-      toast('已恢复为默认礼物');
+      toast('正在读取线上当前的礼物清单…');
+      fetchOnlineGifts().then(function (online) {
+        var useOnline = !!(online && online.length);
+        if (useOnline) defaultGifts = online;
+        gifts = defaultGifts.map(cloneGift);
+        giftDraftSaved = true; giftDirty = false;
+        saveGiftsNow(); renderGifts();
+        toast(useOnline ? '已恢复为线上当前的礼物清单' : '线上清单读取失败，已恢复为内置默认礼物', 3200);
+      });
     });
     els.publishIndex.addEventListener('click', publishNewIndex);
     scheduleQR(0);
