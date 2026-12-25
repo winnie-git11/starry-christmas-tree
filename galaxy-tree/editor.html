@@ -2678,7 +2678,7 @@ var qrcode = function() {
   var LS_GIFTS = 'starry-christmas-editor-gifts-v1';
   var friends = [], activeId = '', baseUrl = '', toastTimer = 0, qrTimer = 0, qrSeq = 0;
   var gifts = [], defaultGifts = [], giftFileTarget = null, giftSaveTimer = 0, publishing = false;
-  var giftDraftSaved = false, giftDirty = false, onlineGiftsPromise = null;
+  var giftDraftSaved = false, giftDirty = false, onlineGiftsPromise = null, giftEmptyDefaultText = '';
   var els = {};
   var currentQr = { name: '朋友', link: '', cardUrl: '', pureUrl: '' };
   var qrCardCanvas = document.createElement('canvas');
@@ -3265,12 +3265,23 @@ var qrcode = function() {
   }
 
   function syncOnlineDefaults() {
+    var waiting = !giftDraftSaved && !giftDirty;
+    if (waiting) {
+      els.giftCount.textContent = '读取中…';
+      els.giftGrid.style.display = 'none';
+      els.giftEmpty.hidden = false;
+      els.giftEmpty.textContent = '正在读取线上当前的礼物清单…';
+      els.giftAdd.disabled = true; els.giftClear.disabled = true; els.giftReset.disabled = true; els.publishIndex.disabled = true;
+    }
     fetchOnlineGifts().then(function (online) {
-      if (!online || !online.length) return;
-      defaultGifts = online;
-      if (!giftDraftSaved && !giftDirty) {
-        gifts = defaultGifts.map(cloneGift);
+      if (online && online.length) defaultGifts = online;
+      if (waiting && !giftDirty) {
+        if (online && online.length) gifts = defaultGifts.map(cloneGift);
         saveGiftsNow();
+      }
+      if (waiting) {
+        els.giftEmpty.textContent = giftEmptyDefaultText;
+        els.giftClear.disabled = false; els.giftReset.disabled = false;
         renderGifts();
       }
     });
@@ -3297,6 +3308,7 @@ var qrcode = function() {
     };
     load();
     loadGifts();
+    giftEmptyDefaultText = els.giftEmpty.textContent;
     els.base.value = baseUrl;
     render(true);
     renderGifts();
